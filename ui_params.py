@@ -104,12 +104,16 @@ class ParameterPage(QWidget):
             gl.setSpacing(10)
             gl.addWidget(QLabel(group_title))
             form = QFormLayout()
-            form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            form.setLabelAlignment(Qt.AlignLeft | Qt.AlignTop)
+            form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
             form.setHorizontalSpacing(16)
             form.setVerticalSpacing(8)
             for (key, label, kind, _default, required) in items:
                 edit = QLineEdit()
                 edit.setPlaceholderText("必填" if required else "可选")
+                lbl = QLabel(label)
+                lbl.setWordWrap(True)
+                lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
                 edit.textChanged.connect(self._mark_dirty)
                 if kind == "path":
                     edit_wrap = QHBoxLayout()
@@ -117,9 +121,9 @@ class ParameterPage(QWidget):
                     b = QPushButton("选择目录…")
                     b.clicked.connect(lambda _=False, e=edit: self._pick_dir(e))
                     edit_wrap.addWidget(b)
-                    form.addRow(label, edit_wrap)
+                    form.addRow(lbl, edit_wrap)
                 else:
-                    form.addRow(label, edit)
+                    form.addRow(lbl, edit)
                 self.edits[key] = edit
             gl.addLayout(form)
             bl.addWidget(card)

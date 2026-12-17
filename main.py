@@ -58,8 +58,10 @@ class MainWindow(QWidget):
         self.project = project
         self.workspace.set_project(project)
         self.stack.setCurrentWidget(self.workspace)
+        name = project.name if project else ""
+        title = "%s — %s" % (name, APP_TITLE) if name else APP_TITLE
+        self.setWindowTitle(title)
         set_last_project(project.dir if project else "")
-        self.setWindowTitle("%s — %s" % (project.name if project else "", APP_TITLE).strip(" —"))
 
     def _restore_last_project(self):
         d = last_project_path()
@@ -68,7 +70,7 @@ class MainWindow(QWidget):
             if p is not None:
                 self._set_project(p)
                 if p.param_ready():
-                    self.workspace.set_content(self._placeholder(PAGES[0]), PAGES[0][0])
+                    self.workspace.set_content(self._placeholder(PAGES[0][0]), PAGES[0][0])
                 else:
                     self._open_param_page()
                 return
@@ -96,7 +98,7 @@ class MainWindow(QWidget):
     def open_project(self, project):
         self._set_project(project)
         if project.param_ready():
-            self.workspace.set_content(self._placeholder(PAGES[0]), PAGES[0][0])
+            self.workspace.set_content(self._placeholder(PAGES[0][0]), PAGES[0][0])
         else:
             self._open_param_page()
 

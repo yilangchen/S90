@@ -36,7 +36,7 @@ GROUPS = [
         ("MaxOffset", "允许最大 inline 偏移 MaxOffset (m)", "number", "200", True),
         ("MinSW", "工区最小 swath MinSW", "number", "5000", True),
         ("MaxSW", "工区最大 swath MaxSW", "number", "5902", True),
-        ("MinDoubleSW", "换算基准 swath MinDoubleSW（可选，缺省 MinSW+Rlperswath/2）", "number", "", False),
+        ("MinDoubleSW", "中炮线号 MinDoubleSW\n（可选，缺省 MinSW+Rlperswath/2）", "number", "", False),
         ("MaxSL", "最大炮线号 MaxSL（可选）", "number", "", False),
         ("MinSP", "最小炮点号 MinSP（可选）", "number", "", False),
         ("MaxSP", "最大炮点号 MaxSP（可选）", "number", "", False),

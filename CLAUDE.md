@@ -57,7 +57,7 @@ realsp = (corx - Originalcorx) / 12.5 + Originalpoint   # 炮点号 ← 东坐�
 | 炮点距 | `SLInterval` | 炮点号增量 |
 | 允许最大 inline 偏移 | `offsetmax` / `MaxOffset` | = 2 salvo；1 salvo = `offsetmax/2` |
 | 工区边界 swath | `minsw` / `maxsw` / `MinSW` `MaxSW` | 中炮范围用（**新增，去除硬编码**） |
-| 换算基准 swath | `MinDoubleSW` | swath→线号换算基准；缺省自动按 `MinSW + Rlperswath/2` 推导（5000+40/2=5020） |
+| 中炮线号 | `MinDoubleSW` | 中炮的基准线号；缺省自动按 `MinSW + Rlperswath/2` 推导（5000+40/2=5020） |
 
 ### 炮排布置（每 swath 三排炮）
 
