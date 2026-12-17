@@ -9,3 +9,5 @@ __pycache__/
 *.sps
 *.rps
 *.xps
+
+*。venv

@@ -134,16 +134,26 @@ croselineoffsst = |(realsl - sl1) × 12.5|   # 垂直测线（南北）方向
 |---|---|---|
 | `sps_utils.py` | 参数读取、`Val`/`CStr`/`CLng` 模拟、SPS 格式常量、文件读写 | `Form1_Load` + 各 `PrintLine` 字面量 |
 | `preplan.py` | 核心主算法 `run_preplan()`：逐 swath 分类、生成关系文件、震源分块、统计 | `Button1_Click` |
-| `main.py` | PySide6（Qt）图形界面：`MainWindow(QWidget)` + `RunThread(QThread)`，文件选择、swath 范围、震源分块数、进度条 | `Form1` |
+| `main.py` | PySide6 主窗口 `MainWindow`：`QStackedWidget` 在欢迎页 / 工作区之间切换，恢复上次项目、参数页未保存确认 | `Form1` |
+| `ui_home.py` | `WelcomePage`（新建项目 / 最近项目列表）、`WorkspacePage`（左侧导航 + 顶部栏 + 右侧内容区）、`PlaceholderPage`（DesignSPS / RecSPS / DailySPS 占位） | — |
+| `ui_params.py` | `ParameterPage`：表单填写、载入参数文件、选择保存位置与格式（逗号/冒号）、保存并校验 | — |
+| `ui_style.py` | 深色主题 QSS 常量、`muted_label()` | — |
+| `project_manager.py` | 项目（= `projects/<名>/project.json`）创建/加载/列表、参数文件解析与写出（UTF-8；兼容 `Key,Value` 与 `Key: Value`） | — |
+| `param_schema.py` | 参数分组、中文标签、默认值、必需项（`REQUIRED_KEYS`）与 `validate_params()` | — |
 
-运行：`python main.py`（需 `pip install PySide6`；`preplan.py` / `sps_utils.py` 仍是纯标准库）。
-
-界面要点（Qt 版与原 tkinter 版的差异）：
-- 文件选择用 `QFileDialog.getOpenFileName`，旁边配"选择"按钮（原 tkinter 版靠双击输入框触发，Qt 不再有该交互）；
-- filter 用 `;` 分隔描述与通配符（不是 tkinter 的 `|`）；
-- 后台运行改用 `QThread` 子类 + 信号（`progress(int)` / `done(dict)` / `failed(str)`），
-  不再需要 `queue` + `root.after` 定时轮询；`run_preplan` 的 `progress_callback` 直接传 `self.progress.emit`；
-- 提示框用 `QMessageBox.warning/information/critical`（原 tkinter 的 `messagebox.showwarning/...`）。
+界面流程（codex 桌面版风格）：
+- 欢迎页输入名称 → **新建项目** → 自动进入参数设置页；最近项目双击/打开。
+- 项目工作区：顶部栏显示项目名 + 参数文件名（未配置为黄色提示），左侧导航为
+  参数设置 / DesignSPS / RecSPS / DailySPS；参数未配置时三个工作页禁用。
+- 参数设置页：可填写、**载入参数文件**（逗号或冒号格式自动识别）、选择保存路径
+  （默认 `<配置目录>/parameters/parameter_<项目名>.txt`）、保存并校验；未知 key 原样保留；
+  未保存离开会询问。保存后 `project.json` 里写入 `param_file`、`param` 缓存与 `configured`。
+- 配置目录：Windows `%APPDATA%\Shooting preplan support\`，macOS
+  `~/Library/Application Support/Shooting preplan support/`，Linux `~/.config/Shooting preplan support/`；
+  其中 `projects/` 放项目，`last_project.txt` 记录上次打开的项目（启动自动恢复）。
+- 注意：项目名不能含路径分隔符（会被替换为 `_`）；参数文件被移走时退回 `param` 缓存。
+- `main.py` 目前不再调用 `run_preplan`；`run_preplan` 里的 `params=None` 仍走 `sps_utils.load_parameters()`
+  （旧的 `%APPDATA%` 固定路径）。
 
 ### 关键约定（重写时务必保持）
 
