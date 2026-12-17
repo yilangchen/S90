@@ -18,7 +18,7 @@ project_manager.py —— 项目（工作区）管理
 import json
 import os
 
-from sps_utils import read_lines
+from s90.core.sps_utils import read_lines
 
 PROJECT_FILENAME = "project.json"
 

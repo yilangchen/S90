@@ -18,11 +18,11 @@ from PySide6.QtWidgets import (
     QApplication, QMessageBox, QStackedWidget, QWidget, QVBoxLayout,
 )
 
-from project_manager import Project, last_project_path, set_last_project
-from ui_home import PAGES, PlaceholderPage, WelcomePage, WorkspacePage
-from ui_params import ParameterPage
-from ui_recsps import RecSpsPage
-from ui_style import GLOBAL_QSS
+from s90.data.project_manager import Project, last_project_path, set_last_project
+from s90.ui.ui_home import PAGES, PlaceholderPage, WelcomePage, WorkspacePage
+from s90.ui.ui_params import ParameterPage
+from s90.ui.ui_recsps import RecSpsPage
+from s90.ui.ui_style import GLOBAL_QSS
 
 APP_TITLE = "Shooting Preplan Support"
 

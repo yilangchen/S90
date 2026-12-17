@@ -12,8 +12,8 @@ import bisect
 import os
 import shutil
 
-from sps_utils import (H00_LINE, SpsWriter, read_lines, load_parameters,
-                       vb_val, vb_str, fmt1, fmt2, fmt4)
+from s90.core.sps_utils import (H00_LINE, SpsWriter, read_lines, load_parameters,
+                                vb_val, vb_str, fmt1, fmt2, fmt4)
 
 
 def clng(x):

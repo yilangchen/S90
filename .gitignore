@@ -10,4 +10,7 @@ __pycache__/
 *.rps
 *.xps
 
-*。venv
+.venv/
+
+# 本地实测数据目录（大文件，不入库）
+local_data/

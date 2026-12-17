@@ -21,8 +21,8 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from preplan import run_preplan
-from ui_style import CARD_BORDER, card, muted_label
+from s90.core.preplan import run_preplan
+from s90.ui.ui_style import CARD_BORDER, card, muted_label
 
 STEPS = ["检查 SPS", "产生 SPS", "修改 XPS"]
 

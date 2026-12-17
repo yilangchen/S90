@@ -11,9 +11,9 @@ from PySide6.QtWidgets import (
     QLineEdit, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from param_schema import DEFAULTS, GROUPS, validate_params
-from project_manager import default_share_dir, param_file_ext, parse_parameter_file, write_parameter_file
-from ui_style import CARD_BORDER, card, muted_label
+from s90.config.param_schema import DEFAULTS, GROUPS, validate_params
+from s90.data.project_manager import default_share_dir, param_file_ext, parse_parameter_file, write_parameter_file
+from s90.ui.ui_style import CARD_BORDER, card, muted_label
 
 FORMAT_LABELS = [("comma", "逗号分隔（Key,Value）"), ("colon", "冒号分隔（Key: Value）")]
 

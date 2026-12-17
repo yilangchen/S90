@@ -3,17 +3,6 @@ revision = 3
 requires-python = ">=3.13"
 
 [[package]]
-name = "code"
-version = "0.1.0"
-source = { virtual = "." }
-dependencies = [
-    { name = "pyside6" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "pyside6", specifier = ">=6.12.1" }]
-
-[[package]]
 name = "pyside6"
 version = "6.12.1"
 source = { registry = "https://pypi.org/simple" }
@@ -90,6 +79,17 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/ee/09/342258fc4f1aa13ac3e7052a83d5ad92fdc2bbbceca6a7f47963efee08f8/pyside6_webengine-6.12.1.140-cp310-abi3-win_amd64.whl", hash = "sha256:53e48784eb270d75e2f6551bcb7285a9774f2a645c75d9be1f001d45caea65b6", size = 131976157, upload-time = "2026-12-01T07:41:24.912Z" },
     { url = "https://files.pythonhosted.org/packages/cf/09/1a11464cfc62fb89109e9fc8ddc8d85255d198b234af6bf7b17449045a9a/pyside6_webengine-6.12.1.140-cp310-abi3-win_arm64.whl", hash = "sha256:2c8d369b7cbb5e8edca61d68460746e5496cf07ff874b3c54f9abc5f6f08aacd", size = 72929, upload-time = "2026-12-01T07:41:28.18Z" },
 ]
+
+[[package]]
+name = "s90"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "pyside6" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pyside6", specifier = ">=6.12.1" }]
 
 [[package]]
 name = "shiboken6"

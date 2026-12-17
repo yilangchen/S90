@@ -9,8 +9,8 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
-from project_manager import list_projects, projects_dir
-from ui_style import CARD_BORDER, card, muted_label
+from s90.data.project_manager import list_projects, projects_dir
+from s90.ui.ui_style import CARD_BORDER, card, muted_label
 
 PAGES = [
     ("DesignSPS", "DesignSPS 预设计炮点",
