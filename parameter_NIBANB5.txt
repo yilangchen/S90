@@ -1,0 +1,22 @@
+SWSL,29251
+SWSP,45961
+SWPEasting,429112.5
+SWPNorthing,2557137.5
+RLInterval,10
+RLChannel,600
+MinRL,29260
+MaxRL,38270
+MaxRP,38270
+MinRP,29260
+RLSpreadinOneSW,40
+Path,Z:\03_SPS design\012 NIBAN-JAWB Block5\SPS
+MaxSL,38279
+MinSP,45961
+MaxSP,48441
+SLInterval,8
+MaxOffset,200
+MinSW,5000
+MaxSW,5902
+Designsps,\\S90QC\S90 share\08_Shooting Preplan\Test\B2 S.txt
+Designrps,\\S90QC\S90 share\08_Shooting Preplan\Test\B2 R.txt
+Splitvib,\\S90QC\S90 share\08_Shooting Preplan\Test\split sps for vib-NIBAN-JAWB Block5.csv

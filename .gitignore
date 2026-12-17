@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.DS_Store
+.idea/
+
+# 大体积 SPS 实测数据
+*.S
+*.R
+*.sps
+*.rps
+*.xps
