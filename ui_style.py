@@ -51,3 +51,10 @@ def muted_label(text=""):
     lbl = QLabel(text)
     lbl.setStyleSheet("color: %s; background: transparent;" % TEXT_MUTED)
     return lbl
+
+
+def card():
+    from PySide6.QtWidgets import QFrame
+    f = QFrame()
+    f.setObjectName("card")
+    return f

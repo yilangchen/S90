@@ -7,13 +7,13 @@ import os
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
+    QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
     QLineEdit, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from param_schema import DEFAULTS, GROUPS, validate_params
 from project_manager import default_share_dir, param_file_ext, parse_parameter_file, write_parameter_file
-from ui_style import CARD_BORDER, muted_label
+from ui_style import CARD_BORDER, card, muted_label
 
 FORMAT_LABELS = [("comma", "逗号分隔（Key,Value）"), ("colon", "冒号分隔（Key: Value）")]
 
@@ -65,7 +65,7 @@ class ParameterPage(QWidget):
         bl.setSpacing(14)
 
         # ---- 参数文件来源卡片
-        src_card = self._card()
+        src_card = card()
         sl = QVBoxLayout(src_card)
         sl.setContentsMargins(18, 14, 18, 14)
         sl.setSpacing(10)
@@ -98,8 +98,8 @@ class ParameterPage(QWidget):
 
         # ---- 分组表单
         for group_title, items in GROUPS:
-            card = self._card()
-            gl = QVBoxLayout(card)
+            box = card()
+            gl = QVBoxLayout(box)
             gl.setContentsMargins(18, 14, 18, 14)
             gl.setSpacing(10)
             gl.addWidget(QLabel(group_title))
@@ -126,7 +126,7 @@ class ParameterPage(QWidget):
                     form.addRow(lbl, edit)
                 self.edits[key] = edit
             gl.addLayout(form)
-            bl.addWidget(card)
+            bl.addWidget(box)
 
         # ---- 校验提示
         self.lbl_errors = QLabel("")
@@ -149,12 +149,6 @@ class ParameterPage(QWidget):
         self.btn_save.clicked.connect(self._on_save)
         fl.addWidget(self.btn_save)
         outer.addWidget(footer)
-
-    @staticmethod
-    def _card():
-        f = QFrame()
-        f.setObjectName("card")
-        return f
 
     # ------------------------------------------------------------------ 加载
     def load_from_project(self):

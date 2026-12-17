@@ -37,8 +37,7 @@ def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
     """
     if params is None:
         params, _ = load_parameters()
-    if emit is None:
-        def emit(_): pass
+    emit = emit or (lambda _line: None)
 
     # ---- 起算点 / 观测系统参数 -------------------------------------------------
     Originalline = vb_val(params['SWSL'])
@@ -164,10 +163,7 @@ def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
                "VPs Skipped,Total VPs Preplanned,VPs Skipped+Total VPs Preplanned")
 
     # ---- 复制预设计文件到 design 目录 -------------------------------------------
-    try:
-        emit("复制预设计文件：SW%d-SW%d" % (first_swath, last_swath))
-    except Exception:
-        pass
+    emit("复制预设计文件：SW%d-SW%d" % (first_swath, last_swath))
     for i in range(first_swath, last_swath + 1):
         for ext in ('.rps', '.sps', '.xps'):
             shutil.copy(os.path.join(preplansps, "%d%s" % (i, ext)),
@@ -600,12 +596,9 @@ def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
                         high_vib_writers[i].line(ln)
             out.close()
 
-        try:
-            emit("SW%d 完成：正点 %d / 偏移 %d / infill %d / skip %d"
-                 % (swath, len(actuldesps), len(offsetsps1) + len(offsetsps2),
-                    len(infillspsline), len(skipsps)))
-        except Exception:
-            pass  # 日志回调出错不影响主算法
+        emit("SW%d 完成：正点 %d / 偏移 %d / infill %d / skip %d"
+             % (swath, len(actuldesps), len(offsetsps1) + len(offsetsps2),
+                len(infillspsline), len(skipsps)))
         if progress_callback:
             progress_callback(swath - first_swath + 1)
 
@@ -660,6 +653,4 @@ def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
         'total_two_salvo': total_two_salvo,
         'output_dir': address1,
         'statfile': statfile,
-        'first_swath': first_swath,
-        'last_swath': last_swath,
     }

@@ -6,8 +6,8 @@ ui_recsps.py —— RecSPS 页面：选 SPS/RPS → 线束范围 → 检查 SPS 
   2. 「检查 SPS」：校验参数与输入文件、检查各 swath 的预设计文件是否齐全
   3. 检查通过后「产生 SPS」才可用：在后台线程运行 run_preplan()，输出到
      <sps 所在目录>/SW<first>-SW<last>/
-  4. 「修改 XPS」：把各 swath 的 rec/<swN>_sps_for_recorder/sw<sw> to recorder.xps
-     合并成 <输出目录>/combine sps/sw<first>-<last> to recorder.xps
+  4. 「修改 XPS」：显示 run_preplan 已生成的合并文件
+     <输出目录>/combine sps/sw<first>-<last> to recorder.xps
 """
 
 import os
@@ -17,20 +17,14 @@ from datetime import datetime
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+    QFileDialog, QHBoxLayout, QLabel, QLineEdit,
     QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from preplan import run_preplan
-from ui_style import CARD_BORDER, muted_label
+from ui_style import CARD_BORDER, card, muted_label
 
 STEPS = ["检查 SPS", "产生 SPS", "修改 XPS"]
-
-
-def _card():
-    f = QFrame()
-    f.setObjectName("card")
-    return f
 
 
 def parse_swath_range(first_text, last_text):
@@ -65,31 +59,6 @@ def design_files_missing(design_dir, first, last):
     return missing
 
 
-def merge_xps(out_root, first, last):
-    """合并各 swath 的 recorder xps 到 combine sps/sw<first>-<last> to recorder.xps。
-
-    返回合并后的文件路径与各 swath 的 X 行数 {swath: count}。
-    """
-    target_dir = os.path.join(out_root, "combine sps")
-    os.makedirs(target_dir, exist_ok=True)
-    target = os.path.join(target_dir, "sw%d-%d to recorder.xps" % (first, last))
-    counts = {}
-    with open(target, "w", encoding="latin-1", newline="") as out:
-        for sw in range(first, last + 1):
-            src = os.path.join(out_root, "rec", "sw%d_sps_for_recorder" % sw,
-                               "sw%d to recorder.xps" % sw)
-            if not os.path.isfile(src):
-                raise FileNotFoundError("缺少 sw%d 的 XPS 文件：%s" % (sw, src))
-            n = 0
-            with open(src, "r", encoding="latin-1", newline="") as f:
-                for line in f:
-                    if line.startswith("X"):
-                        out.write(line)
-                        n += 1
-            counts[sw] = n
-    return target, counts
-
-
 class _RunThread(QThread):
     """后台执行 run_preplan，避免阻塞界面。"""
 
@@ -110,7 +79,7 @@ class _RunThread(QThread):
             result = run_preplan(
                 self.first, self.last, self.sps_file, self.rps_file,
                 params=self.params,
-                emit=lambda line: self.log.emit(line),
+                emit=self.log.emit,
             )
             self.done.emit(result)
         except Exception as e:  # noqa: BLE001 —— 任何错误都要回报到界面
@@ -124,7 +93,7 @@ class RecSpsPage(QWidget):
         super().__init__()
         self.project = project
         self._thread = None
-        self._last_result = None       # 上次「产生 SPS」的返回 dict
+        self._out_dir = None           # 上次「产生 SPS」的输出目录
         self._checked_key = None       # 上次检查通过时的输入快照
         self._build()
         self._load_from_project()
@@ -149,8 +118,8 @@ class RecSpsPage(QWidget):
         bl.addWidget(muted_label("选择 SPS / RPS 与线束范围，依次完成：检查 SPS → 产生 SPS → 修改 XPS。"))
 
         # ---- 输入卡片
-        card = _card()
-        cl = QVBoxLayout(card)
+        box = card()
+        cl = QVBoxLayout(box)
         cl.setContentsMargins(18, 14, 18, 14)
         cl.setSpacing(10)
         cl.addWidget(QLabel("输入文件与线束范围"))
@@ -214,7 +183,7 @@ class RecSpsPage(QWidget):
         ol.addWidget(self.lbl_out, 1)
         cl.addLayout(ol)
 
-        bl.addWidget(card)
+        bl.addWidget(box)
 
         # ---- 操作按钮行
         brow = QHBoxLayout()
@@ -240,19 +209,19 @@ class RecSpsPage(QWidget):
         bl.addWidget(self.lbl_check)
 
         # ---- 统计结果
-        stat_card = _card()
-        sl = QVBoxLayout(stat_card)
+        stat_box = card()
+        sl = QVBoxLayout(stat_box)
         sl.setContentsMargins(18, 14, 18, 14)
         sl.setSpacing(8)
         sl.addWidget(QLabel("运行结果"))
         self.grid = QLabel("尚未运行「产生 SPS」。")
         self.grid.setStyleSheet("background: transparent; color: #8b93a1;")
         sl.addWidget(self.grid)
-        bl.addWidget(stat_card)
+        bl.addWidget(stat_box)
 
         # ---- 日志
-        log_card = _card()
-        ll = QVBoxLayout(log_card)
+        log_box = card()
+        ll = QVBoxLayout(log_box)
         ll.setContentsMargins(18, 14, 18, 14)
         ll.setSpacing(8)
         ll.addWidget(QLabel("日志"))
@@ -263,7 +232,7 @@ class RecSpsPage(QWidget):
             "QPlainTextEdit { background: #15181d; border: 1px solid %s; border-radius: 6px;"
             " color: #d1d5db; font-family: Menlo, Consolas, monospace; font-size: 12px; }" % CARD_BORDER)
         ll.addWidget(self.log)
-        bl.addWidget(log_card)
+        bl.addWidget(log_box)
 
         bl.addStretch(1)
         scroll.setWidget(body)
@@ -317,7 +286,7 @@ class RecSpsPage(QWidget):
         if self._thread is not None:
             return
         self._checked_key = None
-        self._last_result = None
+        self._out_dir = None
         self.lbl_check.setText("")
         self.lbl_check.setStyleSheet("")
         self.grid.setText("尚未运行「产生 SPS」。")
@@ -325,17 +294,8 @@ class RecSpsPage(QWidget):
         self._update_paths()
         self._update_state()
 
-    def _params_for_run(self):
-        """本次运行用到的参数：当前项目参数（若已编辑未保存则用文本框里的值）。"""
-        p = self.project.param or {}
-        params = dict(p)
-        # Path（预设计目录）是运行必需的
-        if not params.get("Path"):
-            return None, "参数里缺少预设计目录 Path，请先在「参数设置」中填写。"
-        return params, None
-
     def _check_inputs(self):
-        """校验输入，返回 (first, last) 或 None（并显示错误）。"""
+        """校验输入，返回 (first, last, params) 或 None（并显示错误）。"""
         sps = self.edit_sps.text().strip()
         rps = self.edit_rps.text().strip()
         errs = []
@@ -353,13 +313,13 @@ class RecSpsPage(QWidget):
                 first, last = parse_swath_range(self.edit_first.text(), self.edit_last.text())
             except ValueError as e:
                 errs.append(str(e))
-        params, perr = self._params_for_run()
-        if perr:
-            errs.append(perr)
+        params = dict(self.project.param or {})
+        if not params.get("Path"):
+            errs.append("参数里缺少预设计目录 Path，请先在「参数设置」中填写。")
         if errs:
             self._show_check("\n".join(errs), False)
             return None
-        return first, last
+        return first, last, params
 
     def _show_check(self, text, ok):
         self.lbl_check.setText(text)
@@ -376,16 +336,15 @@ class RecSpsPage(QWidget):
         checked = self._checked_key is not None and self._checked_key == self._input_key()
         self.btn_check.setEnabled(not busy)
         self.btn_generate.setEnabled(not busy and checked)
-        self.btn_xps.setEnabled(not busy and self._last_result is not None)
+        self.btn_xps.setEnabled(not busy and self._out_dir is not None)
 
     # ------------------------------------------------------------------ 步骤 1：检查
     def _on_check(self):
         r = self._check_inputs()
         if r is None:
             return
-        first, last = r
-        params = self.project.param or {}
-        design_dir = params.get("Path", "")
+        first, last, params = r
+        design_dir = params["Path"]
         missing = design_files_missing(design_dir, first, last)
         if missing:
             shown = "\n".join("  " + m for m in missing[:12])
@@ -410,14 +369,11 @@ class RecSpsPage(QWidget):
         r = self._check_inputs()
         if r is None:
             return
-        first, last = r
-        params, perr = self._params_for_run()
-        if perr:
-            return
+        first, last, params = r
         sps = self.edit_sps.text().strip()
         rps = self.edit_rps.text().strip()
 
-        self._last_result = None
+        self._out_dir = None
         self._block_inputs(True)
         self._show_check("正在运行「产生 SPS」……", True)
         self.btn_check.setText("运行中…")
@@ -436,8 +392,7 @@ class RecSpsPage(QWidget):
         self.log.appendPlainText(line)
 
     def _on_run_done(self, result):
-        self._last_result = result
-        out = result.get("output_dir", "")
+        out = self._out_dir = result.get("output_dir", "")
         self.grid.setText(
             "输出目录：%s\n"
             "理论点数（total_pre）：%d\n"
@@ -469,26 +424,23 @@ class RecSpsPage(QWidget):
 
     # ------------------------------------------------------------------ 步骤 3：修改 XPS
     def _on_modify_xps(self):
-        if self._last_result is None:
+        if not self._out_dir:
             return
-        first, last = self._last_result.get("first_swath"), self._last_result.get("last_swath")
-        out_root = self._last_result.get("output_dir", "")
-        if first is None or last is None:
-            r = self._check_inputs()
-            if r is None:
-                return
-            first, last = r
-        try:
-            target, counts = merge_xps(out_root, first, last)
-        except (OSError, FileNotFoundError) as e:
-            self._show_check("「修改 XPS」失败：%s" % e, False)
-            self.log.appendPlainText("XPS 失败：%s" % e)
+        r = self._check_inputs()
+        if r is None:
             return
-        total = sum(counts.values())
+        first, last, _params = r
+        target = os.path.join(self._out_dir, "combine sps",
+                              "sw%d-%d to recorder.xps" % (first, last))
+        if not os.path.isfile(target):
+            self._show_check("「修改 XPS」失败：找不到 %s" % target, False)
+            return
+        with open(target, "r", encoding="latin-1", newline="") as f:
+            n = sum(1 for line in f if line.startswith("X"))
         self._show_check("「修改 XPS」完成：已合并 %d 个 swath 的 X 记录（共 %d 行）。\n%s"
-                         % (len(counts), total, target), True)
+                         % (last - first + 1, n, target), True)
         self.log.appendPlainText("XPS 合并完成：%s（%d 个 swath，%d 行）"
-                                 % (target, len(counts), total))
+                                 % (target, last - first + 1, n))
 
     # ------------------------------------------------------------------ 生命周期
     def shutdown(self):

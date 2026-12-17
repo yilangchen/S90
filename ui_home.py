@@ -5,12 +5,12 @@ ui_home.py —— 主页面：欢迎/新建项目、项目列表、项目工作�
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
 from project_manager import list_projects, projects_dir
-from ui_style import CARD_BORDER, muted_label
+from ui_style import CARD_BORDER, card, muted_label
 
 PAGES = [
     ("DesignSPS", "DesignSPS 预设计炮点",
@@ -21,11 +21,6 @@ PAGES = [
      "按施工日整理的炮点计划。"),
 ]
 
-
-def _card():
-    frame = QFrame()
-    frame.setObjectName("card")
-    return frame
 
 
 class WelcomePage(QWidget):
@@ -46,7 +41,7 @@ class WelcomePage(QWidget):
         layout.addWidget(muted_label("地震勘探放炮预设计 / SPS 处理工具"))
 
         # 新建项目卡片
-        new_card = _card()
+        new_card = card()
         nl = QVBoxLayout(new_card)
         nl.setContentsMargins(20, 18, 20, 18)
         nl.setSpacing(10)
@@ -65,7 +60,7 @@ class WelcomePage(QWidget):
         layout.addWidget(new_card)
 
         # 最近项目卡片
-        rec_card = _card()
+        rec_card = card()
         rl = QVBoxLayout(rec_card)
         rl.setContentsMargins(20, 18, 20, 18)
         rl.setSpacing(10)
@@ -295,9 +290,9 @@ class PlaceholderPage(QWidget):
         t.setFont(QFont(t.font().family(), 20, QFont.Bold))
         lay.addWidget(t)
         lay.addWidget(muted_label(desc))
-        card = _card()
-        cl = QVBoxLayout(card)
+        box = card()
+        cl = QVBoxLayout(box)
         cl.setContentsMargins(20, 18, 20, 18)
         cl.addWidget(muted_label("此页面尚未接入功能。这里将显示该步骤的参数输入与运行结果。"))
-        lay.addWidget(card)
+        lay.addWidget(box)
         lay.addStretch(1)
