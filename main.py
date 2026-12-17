@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 from project_manager import Project, last_project_path, set_last_project
 from ui_home import PAGES, PlaceholderPage, WelcomePage, WorkspacePage
 from ui_params import ParameterPage
+from ui_recsps import RecSpsPage
 from ui_style import GLOBAL_QSS
 
 APP_TITLE = "Shooting Preplan Support"
@@ -35,6 +36,7 @@ class MainWindow(QWidget):
 
         self.project = None
         self.param_page = None
+        self.recsps_page = None
         self.stack = QStackedWidget()
         self.welcome = WelcomePage()
         self.workspace = WorkspacePage()
@@ -70,7 +72,7 @@ class MainWindow(QWidget):
             if p is not None:
                 self._set_project(p)
                 if p.param_ready():
-                    self.workspace.set_content(self._placeholder(PAGES[0][0]), PAGES[0][0])
+                    self.workspace.set_content(self._page_for(PAGES[0][0]), PAGES[0][0])
                 else:
                     self._open_param_page()
                 return
@@ -98,7 +100,7 @@ class MainWindow(QWidget):
     def open_project(self, project):
         self._set_project(project)
         if project.param_ready():
-            self.workspace.set_content(self._placeholder(PAGES[0][0]), PAGES[0][0])
+            self.workspace.set_content(self._page_for(PAGES[0][0]), PAGES[0][0])
         else:
             self._open_param_page()
 
@@ -109,6 +111,9 @@ class MainWindow(QWidget):
 
     # ------------------------------------------------------------------ 页面
     def _drop_param_page(self):
+        if self.recsps_page is not None:
+            self.recsps_page.shutdown()
+            self.recsps_page = None
         if self.param_page is not None:
             self.workspace.clear_content()
             self.param_page = None
@@ -135,7 +140,7 @@ class MainWindow(QWidget):
             QMessageBox.information(self, "提示", "请先完成参数设置。")
             self._open_param_page()
             return
-        self.workspace.set_content(self._placeholder(key), key)
+        self.workspace.set_content(self._page_for(key), key)
 
     def _placeholder(self, key):
         for k, title, desc in PAGES:
@@ -143,10 +148,20 @@ class MainWindow(QWidget):
                 return PlaceholderPage(title, desc)
         return PlaceholderPage(key, "")
 
+    def _page_for(self, key):
+        if key == "RecSPS":
+            page = RecSpsPage(self.project)
+            self.recsps_page = page
+            return page
+        self.recsps_page = None
+        return self._placeholder(key)
+
     def closeEvent(self, event):
         if self.param_page is not None and not self.param_page.ensure_saved():
             event.ignore()
             return
+        if self.recsps_page is not None:
+            self.recsps_page.shutdown()
         event.accept()
 
 

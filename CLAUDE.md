@@ -137,6 +137,7 @@ croselineoffsst = |(realsl - sl1) × 12.5|   # 垂直测线（南北）方向
 | `main.py` | PySide6 主窗口 `MainWindow`：`QStackedWidget` 在欢迎页 / 工作区之间切换，恢复上次项目、参数页未保存确认 | `Form1` |
 | `ui_home.py` | `WelcomePage`（新建项目 / 最近项目列表）、`WorkspacePage`（左侧导航 + 顶部栏 + 右侧内容区）、`PlaceholderPage`（DesignSPS / RecSPS / DailySPS 占位） | — |
 | `ui_params.py` | `ParameterPage`：表单填写、载入参数文件、选择保存位置与格式（逗号/冒号）、保存并校验 | — |
+| `ui_recsps.py` | `RecSpsPage`：选实测 SPS/RPS → 线束范围 → 检查 SPS → 产生 SPS（后台线程调 `run_preplan`）→ 修改 XPS（合并各 swath 的 recorder xps 到 `combine sps/sw<first>-<last> to recorder.xps`） | — |
 | `ui_style.py` | 深色主题 QSS 常量、`muted_label()` | — |
 | `project_manager.py` | 项目（= `projects/<名>/project.json`）创建/加载/列表、参数文件解析与写出（UTF-8；兼容 `Key,Value` 与 `Key: Value`） | — |
 | `param_schema.py` | 参数分组、中文标签、默认值、必需项（`REQUIRED_KEYS`）与 `validate_params()` | — |
@@ -152,8 +153,12 @@ croselineoffsst = |(realsl - sl1) × 12.5|   # 垂直测线（南北）方向
   `~/Library/Application Support/Shooting preplan support/`，Linux `~/.config/Shooting preplan support/`；
   其中 `projects/` 放项目，`last_project.txt` 记录上次打开的项目（启动自动恢复）。
 - 注意：项目名不能含路径分隔符（会被替换为 `_`）；参数文件被移走时退回 `param` 缓存。
-- `main.py` 目前不再调用 `run_preplan`；`run_preplan` 里的 `params=None` 仍走 `sps_utils.load_parameters()`
-  （旧的 `%APPDATA%` 固定路径）。
+- RecSPS 页（`ui_recsps.py`）：输入（SPS/RPS 路径、起止 swath）保存在 `project.json` 的 `recsps` 字段；
+  「检查 SPS」校验文件存在 + 预设计目录 `<swath>.sps/.xps` 齐全；「产生 SPS」通过后才可用，
+  在 `QThread` 里调 `run_preplan(..., params=项目参数, emit=日志回调)`，输出在 `<sps 所在目录>/SW<first>-SW<last>/`；
+  「修改 XPS」把各 swath `rec/sw<N>_sps_for_recorder/sw<N> to recorder.xps` 的 `X` 行合并到
+  `combine sps/sw<first>-<last> to recorder.xps`（只含 X 行，与 run_preplan 的 combine xps 相同语义）。
+- `run_preplan` 新增可选参数 `emit(line)` 日志回调，返回 dict 增加 `first_swath` / `last_swath`。
 
 ### 关键约定（重写时务必保持）
 
