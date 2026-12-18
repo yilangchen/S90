@@ -19,13 +19,13 @@ from datetime import datetime
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+    QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
     QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from s90.core.preplan import run_preplan
-from s90.core.sps_check import check_sps
-from s90.ui.ui_style import CARD_BORDER, card, muted_label
+from s90.core.sps_check import CHECK_ITEMS, check_sps
+from s90.ui.ui_style import CARD_BORDER, TEXT_MUTED, card, muted_label
 
 STEPS = ["检查 SPS", "产生 SPS", "修改 XPS"]
 
@@ -193,6 +193,33 @@ class RecSpsPage(QWidget):
         brow.addStretch(1)
         bl.addLayout(brow)
 
+        # ---- 检查结果小卡片（点「检查 SPS」后自动填入各项计数）
+        chk_box = card()
+        cl2 = QVBoxLayout(chk_box)
+        cl2.setContentsMargins(18, 14, 18, 14)
+        cl2.setSpacing(10)
+        cl2.addWidget(QLabel("检查结果"))
+        self.lbl_chk_total = muted_label("尚未检查。")
+        cl2.addWidget(self.lbl_chk_total)
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        self.chk_cards = {}
+        for i, (key, label) in enumerate(CHECK_ITEMS):
+            cell = card()
+            cv = QVBoxLayout(cell)
+            cv.setContentsMargins(10, 8, 10, 8)
+            cv.setSpacing(2)
+            t = QLabel(label)
+            t.setStyleSheet("background: transparent; color: %s;" % TEXT_MUTED)
+            cv.addWidget(t)
+            n = QLabel("—")
+            n.setStyleSheet("background: transparent; font-size: 16px; font-weight: 600;")
+            cv.addWidget(n)
+            self.chk_cards[key] = (t, n)
+            grid.addWidget(cell, i // 4, i % 4)
+        cl2.addLayout(grid)
+        bl.addWidget(chk_box)
+
         # ---- 运行结果：检查 / 产生 SPS 的状态都显示在这里
         stat_box = card()
         sl = QVBoxLayout(stat_box)
@@ -273,6 +300,7 @@ class RecSpsPage(QWidget):
             return
         self._checked_key = None
         self._out_dir = None
+        self._show_chk_cards(None)
         self.grid.setText("尚未运行「产生 SPS」。")
         self.grid.setStyleSheet("background: transparent; color: #8b93a1;")
         self._update_paths()
@@ -311,6 +339,22 @@ class RecSpsPage(QWidget):
             return None
         return first, last, params
 
+    def _show_chk_cards(self, result=None):
+        """把检查结果同步到小卡片；result 为 None 时清空。"""
+        self.lbl_chk_total.setText(
+            "尚未检查。" if result is None else
+            "共 %d 条炮点：原始 %d、偏移≤MaxOffset/2 %d、偏移>100m %d、infill %d"
+            % (result["total"], result["original"], result["offset_half"],
+               result["offset_far"], result["infill"]))
+        self.lbl_chk_total.setStyleSheet("color: %s; background: transparent;"
+                                         % (TEXT_MUTED if result is None else "#e6e8eb"))
+        for key, (_, num) in self.chk_cards.items():
+            n = "—" if result is None else str(result["counts"].get(key, 0))
+            bad = result is not None and result["counts"].get(key, 0)
+            num.setText(n)
+            num.setStyleSheet("background: transparent; font-size: 16px; font-weight: 600; color: %s;"
+                              % ("#f87171" if bad else "#e6e8eb"))
+
     def _show_check(self, text, ok):
         self.grid.setText(text)
         color = "#34d399" if ok else "#f87171"
@@ -338,8 +382,10 @@ class RecSpsPage(QWidget):
         try:
             r = check_sps(sps, dict(self.project.param or {}))
         except (ValueError, OSError) as e:
+            self._show_chk_cards(None)
             self._show_check("检查失败：%s" % e, False)
             return
+        self._show_chk_cards(r)
         self._show_check("检查完成：共 %d 条炮点 —— 原始 %d、偏移≤MaxOffset/2 %d、"
                          "偏移>100m %d、infill %d。\n报告目录：%s"
                          % (r["total"], r["original"], r["offset_half"],

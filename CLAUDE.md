@@ -58,7 +58,9 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
     炮线/炮点号超出工区范围（`SWSL`～`MaxSL`、`MinSP`～`MaxSP`）、点距过密、
     非设计点号、infill 落在设计点、偏移乱序，结果写到
     `<sps 所在目录>/CheckSPS_Allresult/`（`result.txt` / `infill.sps` /
-    `infill all.sps` / `WrongOffset.sps`）。自检：`uv run python -m unittest discover -s tests -t .`。
+    `infill all.sps` / `WrongOffset.sps`）。返回值里的 `counts` 是按检查项的计数
+    （key 见 `CHECK_ITEMS`），RecSPS 页的「检查结果」小卡片直接用它填数；改检查项时
+    同步更新 `CHECK_ITEMS`。自检：`uv run python -m unittest discover -s tests -t .`。
   - **产生 SPS**：检查通过后才可用；`QThread` 里调 `run_preplan(..., params=项目参数,
     emit=日志回调)`，输出到 `<sps 所在目录>/SW<first>-SW<last>/`，界面显示统计与日志。
   - **修改 XPS**：确认 `combine sps/sw<first>-<last> to recorder.xps` 已生成并显示行数

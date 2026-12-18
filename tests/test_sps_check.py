@@ -7,7 +7,7 @@ import os
 import tempfile
 import unittest
 
-from s90.core.sps_check import check_sps, _header
+from s90.core.sps_check import CHECK_ITEMS, check_sps, _header
 
 PARAMS = {"SWSL": "100", "SWSP": "2000", "SWPEasting": "0", "SWPNorthing": "0",
           "SLInterval": "8", "MaxOffset": "200", "MinSP": "2000", "MaxSP": "2008",
@@ -87,6 +87,13 @@ class CheckSpsTest(unittest.TestCase):
                if ln.endswith(" 4")][0]
         self.assertEqual(bad, "R  104.00  2008.00  1                       "
                               "     100      62.5 4")
+
+    def test_per_item_counts(self):
+        # UI 小卡片按 CHECK_ITEMS 取这些计数
+        self.assertEqual(self.result["counts"]["Repeat sps list"], 2)
+        self.assertEqual(self.result["counts"]["VPs out of boundary"], 1)
+        self.assertEqual(self.result["counts"]["Interval less than 50m"], 0)
+        self.assertEqual(set(self.result["counts"]), {k for k, _ in CHECK_ITEMS})
 
     def test_missing_param_is_reported(self):
         with self.assertRaises(ValueError) as ctx:

@@ -49,6 +49,30 @@ def _header(title):
     return "-" * 24 + title + "-" * 23
 
 
+# 各检查项的标题（原版字面量）。UI 按这些 key 取分项计数。
+SEC_REPEAT = "Repeat sps list"
+SEC_GRID = "VPs Not in Grid"
+SEC_BOUNDARY = "VPs out of boundary"
+SEC_INTERVAL = "Interval less than 50m"
+SEC_ORIG_REPEAT = "Original Repeat sps list"
+SEC_NOT_DESIGNED = "Not designed Station Number"
+SEC_INFILL_ON_POINT = "Infill to original point"
+SEC_STATISTIC = "Statistic"
+SEC_WRONG_OFFSET = "Wrong offset"
+
+# (key, 中文标签) —— UI 小卡片按这个顺序显示
+CHECK_ITEMS = [
+    (SEC_REPEAT, "重复炮点"),
+    (SEC_GRID, "不在网格上"),
+    (SEC_BOUNDARY, "超出工区范围"),
+    (SEC_INTERVAL, "点距过密"),
+    (SEC_ORIG_REPEAT, "设计号重复"),
+    (SEC_NOT_DESIGNED, "非设计点号"),
+    (SEC_INFILL_ON_POINT, "infill 落在设计点"),
+    (SEC_WRONG_OFFSET, "偏移乱序"),
+]
+
+
 def check_sps(sps_file, params):
     """检查实测 SPS。返回统计字典；参数缺失或文件读不了时抛 ValueError / OSError。"""
     missing = [k for k in _NEEDED if not str(params.get(k, "")).strip()]
@@ -90,13 +114,19 @@ def check_sps(sps_file, params):
                         (realsp - sp1) * GRID, (realsl - sl1) * GRID))
 
     rep, bad, infill_sps, infill_all = [], [], [], []
+    counts = {}
+    open_sec, sec_start = [None], [0]     # 闭包可变状态：当前节标题与起始行号
 
     def section(title):
+        """开一节；下一节开始时回填上一节写进去的行数（不含节头两行）。"""
+        if open_sec[0] is not None:
+            counts[open_sec[0]] = len(rep) - sec_start[0] - 2
+        open_sec[0], sec_start[0] = title, len(rep)
         rep.append("")
         rep.append(_header(title))
 
     # ---- 1. 同一实际位置上的重复炮点 ----
-    section("Repeat sps list")
+    section(SEC_REPEAT)
     by_pos = {}
     for rec in records:
         by_pos.setdefault((rec[0], rec[1]), []).append(rec)
@@ -107,13 +137,13 @@ def check_sps(sps_file, params):
                 bad.append(_r_rec(rec[2], rec[3], rec[4], rec[5], "1"))
 
     # ---- 2. 不在 12.5m 网格上的炮点 ----
-    section("VPs Not in Grid")
+    section(SEC_GRID)
     for rec in records:
         if (rec[0] - origin_line) % 1 != 0 or (rec[1] - origin_point) % 1 != 0:
             rep.append(_s_rec(rec[0], rec[1], rec[4], rec[5]))
 
     # ---- 3. 炮线 / 炮点号超出工区范围 ----
-    section("VPs out of boundary")
+    section(SEC_BOUNDARY)
     occupied = set()
     for rec in records:
         if (rec[0] < min_line or rec[0] > max_line
@@ -123,7 +153,7 @@ def check_sps(sps_file, params):
             occupied.add((int(round(rec[0] - origin_line)), int(round(rec[1] - origin_point))))
 
     # ---- 4. 相邻炮点间距过密 ----
-    section("Interval less than 50m")
+    section(SEC_INTERVAL)
     for i, j in sorted(occupied):
         if (i, j + 2) in occupied:
             a, b = i + origin_line, j + origin_point
@@ -132,7 +162,7 @@ def check_sps(sps_file, params):
             bad.append(_r_rec(a, b, vb_str(x), vb_str(y), "2"))
 
     # ---- 5. 同一设计炮线/炮点号的重复 ----
-    section("Original Repeat sps list")
+    section(SEC_ORIG_REPEAT)
     by_des = {}
     for rec in records:
         by_des.setdefault((rec[2], rec[3]), []).append(rec)
@@ -143,20 +173,20 @@ def check_sps(sps_file, params):
                 bad.append(_r_rec(rec[2], rec[3], rec[4], rec[5], "3"))
 
     # ---- 6. 炮点号不在 MinSP + n*SLInterval 上 ----
-    section("Not designed Station Number")
+    section(SEC_NOT_DESIGNED)
     for rec in records:
         if (rec[2] - min_sp) % sl_int != 0:
             rep.append(_row(rec))
 
     # ---- 7. infill 落在了设计点上 ----
-    section("Infill to original point")
+    section(SEC_INFILL_ON_POINT)
     for rec in records:
         if rec[7] != 0 and rec[1] in designed:
             rep.append(_row(rec))
             bad.append(_r_rec(rec[2], rec[3], rec[4], rec[5], "4"))
 
     # ---- 8. 分类计数 ----
-    section("Statistic")
+    section(SEC_STATISTIC)
     ovp = off1 = off2 = infill = 0
     for rec in records:
         inline, cross = rec[6], rec[7]
@@ -174,7 +204,7 @@ def check_sps(sps_file, params):
             rep.append(_s_rec(rec[0], rec[1], rec[4], rec[5], "offset >2 salvo"))
 
     # ---- 9. 同一炮线上设计炮点号倒退 ----
-    section("Wrong offset")
+    section(SEC_WRONG_OFFSET)
     cand = [rec for rec in records if abs(rec[6]) <= offset_max and rec[7] == 0]
     cand.sort(key=lambda rec: (rec[0], rec[1]))   # 原版按字符串排序，这里按数值排，结果一致且不会串线
     for prev, cur in zip(cand, cand[1:]):
@@ -193,6 +223,9 @@ def check_sps(sps_file, params):
     rep.append("Offset VPs more 200m : %d" % off2)
     rep.append("Infill VPs : %d" % infill)
 
+    if open_sec[0] is not None:
+        counts[open_sec[0]] = len(rep) - sec_start[0] - 2
+
     # 报表用 UTF-8（含中文说明）；三个 .sps 用 latin-1，与源文件逐字节一致
     for name, lines, enc in (("result.txt", rep, "utf-8"),
                              ("infill.sps", infill_sps, "latin-1"),
@@ -204,4 +237,6 @@ def check_sps(sps_file, params):
     return {"output_dir": out_dir,
             "result_file": os.path.join(out_dir, "result.txt"),
             "total": len(records), "original": ovp,
-            "offset_half": off1, "offset_far": off2, "infill": infill}
+            "offset_half": off1, "offset_far": off2, "infill": infill,
+            # 每项检查挑出的记录数（key 见 CHECK_ITEMS）
+            "counts": {k: counts.get(k, 0) for k, _ in CHECK_ITEMS}}
