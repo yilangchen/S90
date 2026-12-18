@@ -102,7 +102,7 @@ class RecSpsPage(QWidget):
         bl.setContentsMargins(28, 18, 28, 24)
         bl.setSpacing(14)
 
-        title = QLabel("RecSPS 仪器接收")
+        title = QLabel("RecSPS 生产 SPS")
         title.setFont(QFont(title.font().family(), 18, QFont.Bold))
         bl.addWidget(title)
         bl.addWidget(muted_label("选择 SPS / RPS 与线束范围，依次完成：检查 SPS → 产生 SPS → 修改 XPS。"))

@@ -13,11 +13,11 @@ from s90.data.project_manager import list_projects, projects_dir
 from s90.ui.ui_style import CARD_BORDER, card, muted_label
 
 PAGES = [
-    ("DesignSPS", "DesignSPS 预设计炮点",
+    ("DesignSPS", "DesignSPS 设计炮点",
      "读取预设计目录中的炮点/接收点，生成 shooting plan（含偏移、infill、skip）。"),
-    ("RecSPS", "RecSPS 仪器接收",
+    ("RecSPS", "RecSPS 生产 SPS",
      "按 swath 输出给仪器（MESA/record）的 SPS / RPS / XPS 关系文件。"),
-    ("DailySPS", "DailySPS 日计划",
+    ("DailySPS", "DailySPS 每日 SPS",
      "按施工日整理的炮点计划。"),
 ]
 
@@ -154,10 +154,6 @@ class WorkspacePage(QWidget):
         tl.addSpacing(18)
         tl.addWidget(self.lbl_param)
         tl.addStretch(1)
-        btn_param = QPushButton("参数设置")
-        btn_param.setObjectName("primary")
-        btn_param.clicked.connect(self.param_requested.emit)
-        tl.addWidget(btn_param)
         btn_switch = QPushButton("切换项目")
         btn_switch.clicked.connect(self.switch_project_requested.emit)
         tl.addWidget(btn_switch)
@@ -181,27 +177,31 @@ class WorkspacePage(QWidget):
         sl.setContentsMargins(12, 16, 12, 16)
         sl.setSpacing(4)
 
-        brand = QLabel("S90")
-        brand.setFont(QFont(brand.font().family(), 18, QFont.Bold))
+        brand = QLabel("SPS Tool")
+        brand.setFont(QFont(brand.font().family(), 32, QFont.Bold))
         brand.setStyleSheet("background: transparent; padding: 4px 12px 10px 12px;")
         sl.addWidget(brand)
 
         self.nav = {}
+        sec2 = muted_label("工作计划")
+        sec2.setContentsMargins(12, 0, 0, 0)
+        sec2.setFont(QFont(sec2.font().family(), 15))
+        sl.addWidget(sec2)
+        for key, title, _ in PAGES:
+            btn = self._nav_button(title, key)
+            btn.setFixedHeight(40)          # ponytail: fixed height for row spacing; use stylesheet padding if it fights the theme
+            self.nav[key] = btn
+            sl.addWidget(btn)
+            sl.addSpacing(6)
+
+        sl.addStretch(1)
+        sl.addSpacing(8)
         sec = muted_label("参数")
         sec.setContentsMargins(12, 0, 0, 0)
         sl.addWidget(sec)
         self.nav["params"] = self._nav_button("参数设置", "params")
         sl.addWidget(self.nav["params"])
 
-        sl.addSpacing(12)
-        sec2 = muted_label("工作计划")
-        sec2.setContentsMargins(12, 0, 0, 0)
-        sl.addWidget(sec2)
-        for key, title, _ in PAGES:
-            self.nav[key] = self._nav_button(title, key)
-            sl.addWidget(self.nav[key])
-
-        sl.addStretch(1)
         hint = muted_label("")
         hint.setContentsMargins(12, 0, 0, 0)
         hint.setWordWrap(True)
