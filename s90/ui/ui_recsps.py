@@ -3,7 +3,9 @@ ui_recsps.py —— RecSPS 页面：选 SPS/RPS → 线束范围 → 检查 SPS 
 
 流程（严格按顺序）：
   1. 选择实测炮点 .sps、实测接收点 .rps 文件，填写线束范围（起止 swath）
-  2. 「检查 SPS」：校验参数与输入文件、检查各 swath 的预设计文件是否齐全
+  2. 「检查 SPS」：只要选了实测 SPS / RPS 就能跑，检查实测炮点数据本身
+     （重复、不在网格上、超出边界、点距过密、非设计点号、infill 落在设计点、
+     偏移乱序），结果写到 <sps 所在目录>/CheckSPS_Allresult/
   3. 检查通过后「产生 SPS」才可用：在后台线程运行 run_preplan()，输出到
      <sps 所在目录>/SW<first>-SW<last>/
   4. 「修改 XPS」：显示 run_preplan 已生成的合并文件
@@ -22,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from s90.core.preplan import run_preplan
+from s90.core.sps_check import check_sps
 from s90.ui.ui_style import CARD_BORDER, card, muted_label
 
 STEPS = ["检查 SPS", "产生 SPS", "修改 XPS"]
@@ -44,19 +47,6 @@ def parse_swath_range(first_text, last_text):
     if last < first:
         raise ValueError("结束 swath（%d）不能小于起始 swath（%d）" % (last, first))
     return first, last
-
-
-def design_files_missing(design_dir, first, last):
-    """返回预设计目录里缺失的 <swath>.sps/.xps 文件名列表（最多列出前几个）。"""
-    missing = []
-    if not design_dir or not os.path.isdir(design_dir):
-        return ["目录不存在：%s" % (design_dir or "（未设置 Path）")]
-    for sw in range(first, last + 1):
-        for ext in (".sps", ".xps"):
-            name = "%d%s" % (sw, ext)
-            if not os.path.isfile(os.path.join(design_dir, name)):
-                missing.append(name)
-    return missing
 
 
 class _RunThread(QThread):
@@ -203,18 +193,14 @@ class RecSpsPage(QWidget):
         brow.addStretch(1)
         bl.addLayout(brow)
 
-        # ---- 检查结果
-        self.lbl_check = QLabel("")
-        self.lbl_check.setWordWrap(True)
-        bl.addWidget(self.lbl_check)
-
-        # ---- 统计结果
+        # ---- 运行结果：检查 / 产生 SPS 的状态都显示在这里
         stat_box = card()
         sl = QVBoxLayout(stat_box)
         sl.setContentsMargins(18, 14, 18, 14)
         sl.setSpacing(8)
         sl.addWidget(QLabel("运行结果"))
         self.grid = QLabel("尚未运行「产生 SPS」。")
+        self.grid.setWordWrap(True)
         self.grid.setStyleSheet("background: transparent; color: #8b93a1;")
         sl.addWidget(self.grid)
         bl.addWidget(stat_box)
@@ -287,15 +273,13 @@ class RecSpsPage(QWidget):
             return
         self._checked_key = None
         self._out_dir = None
-        self.lbl_check.setText("")
-        self.lbl_check.setStyleSheet("")
         self.grid.setText("尚未运行「产生 SPS」。")
         self.grid.setStyleSheet("background: transparent; color: #8b93a1;")
         self._update_paths()
         self._update_state()
 
-    def _check_inputs(self):
-        """校验输入，返回 (first, last, params) 或 None（并显示错误）。"""
+    def _pick_paths(self):
+        """校验两个实测文件路径，返回 (sps, rps) 或 None（并显示错误）。"""
         sps = self.edit_sps.text().strip()
         rps = self.edit_rps.text().strip()
         errs = []
@@ -307,24 +291,30 @@ class RecSpsPage(QWidget):
             errs.append("请选择实测接收点 RPS 文件")
         elif not os.path.isfile(rps):
             errs.append("实测接收点 RPS 文件不存在：%s" % rps)
-        first = last = None
-        if not errs:
-            try:
-                first, last = parse_swath_range(self.edit_first.text(), self.edit_last.text())
-            except ValueError as e:
-                errs.append(str(e))
-        params = dict(self.project.param or {})
-        if not params.get("Path"):
-            errs.append("参数里缺少预设计目录 Path，请先在「参数设置」中填写。")
         if errs:
             self._show_check("\n".join(errs), False)
+            return None
+        return sps, rps
+
+    def _check_inputs(self):
+        """校验「产生 SPS」的输入，返回 (first, last, params) 或 None（并显示错误）。"""
+        if self._pick_paths() is None:
+            return None
+        try:
+            first, last = parse_swath_range(self.edit_first.text(), self.edit_last.text())
+        except ValueError as e:
+            self._show_check(str(e), False)
+            return None
+        params = dict(self.project.param or {})
+        if not params.get("Path"):
+            self._show_check("参数里缺少预设计目录 Path，请先在「参数设置」中填写。", False)
             return None
         return first, last, params
 
     def _show_check(self, text, ok):
-        self.lbl_check.setText(text)
+        self.grid.setText(text)
         color = "#34d399" if ok else "#f87171"
-        self.lbl_check.setStyleSheet("color: %s; background: transparent;" % color)
+        self.grid.setStyleSheet("color: %s; background: transparent;" % color)
 
     # ------------------------------------------------------------------ 状态
     def _input_key(self):
@@ -340,26 +330,22 @@ class RecSpsPage(QWidget):
 
     # ------------------------------------------------------------------ 步骤 1：检查
     def _on_check(self):
-        r = self._check_inputs()
-        if r is None:
+        """检查实测 SPS（原版 Button2_Click）：只要选了 SPS / RPS 就能跑，不需要线束范围。"""
+        picked = self._pick_paths()
+        if picked is None:
             return
-        first, last, params = r
-        design_dir = params["Path"]
-        missing = design_files_missing(design_dir, first, last)
-        if missing:
-            shown = "\n".join("  " + m for m in missing[:12])
-            more = "\n  …… 共 %d 个缺失文件" % len(missing) if len(missing) > 12 else ""
-            self._show_check("检查未通过：预设计目录缺少文件（%s）\n%s%s"
-                             % (design_dir, shown, more), False)
-            self._checked_key = None
-            self._update_state()
+        sps, _ = picked
+        try:
+            r = check_sps(sps, dict(self.project.param or {}))
+        except (ValueError, OSError) as e:
+            self._show_check("检查失败：%s" % e, False)
             return
-        n = last - first + 1
-        self._show_check("检查通过：SPS / RPS 文件存在，线束 SW%d～SW%d（共 %d 个 swath），"
-                         "预设计文件齐全。\n下一步：点击「产生 SPS」。"
-                         % (first, last, n), True)
+        self._show_check("检查完成：共 %d 条炮点 —— 原始 %d、偏移≤MaxOffset/2 %d、"
+                         "偏移>100m %d、infill %d。\n报告目录：%s"
+                         % (r["total"], r["original"], r["offset_half"],
+                            r["offset_far"], r["infill"], r["output_dir"]), True)
         self._checked_key = self._input_key()
-        self._save_to_project(first, last)
+        self._save_to_project(self.edit_first.text().strip(), self.edit_last.text().strip())
         self._update_state()
 
     # ------------------------------------------------------------------ 步骤 2：产生 SPS
@@ -394,6 +380,7 @@ class RecSpsPage(QWidget):
     def _on_run_done(self, result):
         out = self._out_dir = result.get("output_dir", "")
         self.grid.setText(
+            "「产生 SPS」完成，下一步：点击「修改 XPS」。\n"
             "输出目录：%s\n"
             "理论点数（total_pre）：%d\n"
             "正点（total_VPs）：%d    偏移：%d（≤1 salvo %d ／ ≤2 salvo %d）\n"
@@ -402,8 +389,7 @@ class RecSpsPage(QWidget):
                result.get("total_Offset", 0), result.get("total_one_salvo", 0),
                result.get("total_two_salvo", 0), result.get("total_Infill", 0),
                result.get("total_Skip", 0)))
-        self.grid.setStyleSheet("background: transparent; color: #e6e8eb;")
-        self._show_check("「产生 SPS」完成：输出在 %s\n下一步：点击「修改 XPS」。" % out, True)
+        self.grid.setStyleSheet("color: #34d399; background: transparent;")
         self.log.appendPlainText("完成：%s" % out)
         self._update_state()
 

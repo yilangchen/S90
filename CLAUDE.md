@@ -53,7 +53,12 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
   `projects/` 放项目，`last_project.txt` 记录上次打开的项目（启动自动恢复）。
 - **RecSPS 页**（`ui_recsps.py`）：
   - 输入：实测 SPS / RPS 路径、起止 swath（保存在 `project.json` 的 `recsps` 字段）。
-  - **检查 SPS**：校验文件存在、swath 合法、参数 `Path` 目录里 `<swath>.sps/.xps` 齐全。
+  - **检查 SPS**（`s90/core/sps_check.py`，移植自原版 `Button2_Click`）：只要选了实测
+    SPS / RPS 就能跑，不需要线束范围。逐条检查实测炮点：重复、不在 12.5m 网格上、
+    炮线/炮点号超出工区范围（`SWSL`～`MaxSL`、`MinSP`～`MaxSP`）、点距过密、
+    非设计点号、infill 落在设计点、偏移乱序，结果写到
+    `<sps 所在目录>/CheckSPS_Allresult/`（`result.txt` / `infill.sps` /
+    `infill all.sps` / `WrongOffset.sps`）。自检：`uv run python -m unittest discover -s tests -t .`。
   - **产生 SPS**：检查通过后才可用；`QThread` 里调 `run_preplan(..., params=项目参数,
     emit=日志回调)`，输出到 `<sps 所在目录>/SW<first>-SW<last>/`，界面显示统计与日志。
   - **修改 XPS**：确认 `combine sps/sw<first>-<last> to recorder.xps` 已生成并显示行数
