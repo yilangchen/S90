@@ -14,3 +14,9 @@ __pycache__/
 
 # 本地实测数据目录（大文件，不入库）
 local_data/
+
+# 检查 SPS 的输出目录（跟着 sps 文件走，可能落在仓库里）
+CheckSPS_Allresult/
+
+tests/
+docs/

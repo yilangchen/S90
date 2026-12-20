@@ -56,7 +56,7 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
   - **检查 SPS**（`s90/core/sps_check.py`，移植自原版 `Button2_Click`）：只要选了实测
     SPS / RPS 就能跑，不需要线束范围。逐条检查实测炮点：重复、不在 12.5m 网格上、
     炮线/炮点号超出工区范围（`SWSL`～`MaxSL`、`MinSP`～`MaxSP`）、点距过密、
-    非设计点号、infill 落在设计点、偏移乱序，结果写到
+    非设计点号、infill 落在设计点、偏移交叉，结果写到
     `<sps 所在目录>/CheckSPS_Allresult/`（`result.txt` / `infill.sps` /
     `infill all.sps` / `WrongOffset.sps`）。返回值里的 `counts` 是按检查项的计数
     （key 见 `CHECK_ITEMS`），RecSPS 页的「检查结果」小卡片直接用它填数；改检查项时

@@ -59,6 +59,26 @@ class CheckSpsTest(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertTrue(rows[0].startswith("250,2000,"))
 
+    def test_offset_regression_is_caught(self):
+        """同一物理炮线上、按实际位置排好序后写的炮点号往回走 —— 原版「Wrong offset」。"""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        sps = os.path.join(tmp.name, "ORD.S")
+        # 两条都落在炮线 100 上、crossline 偏移为 0，inline 偏移 ±100：
+        #   (100, 2008, 100, 0) → 实际位置 2008，写的炮点号 2000
+        #   (100, 2000, 0, 0)   → 实际位置 2000，写的炮点号 2008
+        # 按实际位置排序后 2000 在前、2008 在后，写的炮点号却往回走
+        with open(sps, "w", encoding="latin-1", newline="") as f:
+            f.write(sps_line(100, 2000, 100, 0) + "\r\n")
+            f.write(sps_line(100, 2008, 0, 0) + "\r\n")
+        r = check_sps(sps, PARAMS)
+        # newline="" 才不会被换成 \n，能按原版的 \r\n 切
+        with open(r["result_file"], encoding="utf-8", newline="") as f:
+            text = f.read()
+        rows = [ln for ln in text.split(_header("Wrong offset"))[1]
+                .split("Total VPs")[0].split("\r\n") if ln.strip()]
+        self.assertEqual(len(rows), 2)                    # 一对 = 两条记录
+
     def read(self, name, encoding):
         with open(os.path.join(self.result["output_dir"], name),
                   encoding=encoding, newline="") as f:

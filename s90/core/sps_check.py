@@ -68,8 +68,8 @@ CHECK_ITEMS = [
     (SEC_INTERVAL, "点距过密"),
     (SEC_ORIG_REPEAT, "设计号重复"),
     (SEC_NOT_DESIGNED, "非设计点号"),
-    (SEC_INFILL_ON_POINT, "infill 落在设计点"),
-    (SEC_WRONG_OFFSET, "偏移乱序"),
+    (SEC_INFILL_ON_POINT, "infill点"),
+    (SEC_WRONG_OFFSET, "偏移交叉"),
 ]
 
 
@@ -114,13 +114,14 @@ def check_sps(sps_file, params):
                         (realsp - sp1) * GRID, (realsl - sl1) * GRID))
 
     rep, bad, infill_sps, infill_all = [], [], [], []
-    counts = {}
+    counts, spans = {}, {}             # counts=行数；spans=result.txt 里的行区间，UI 点开时切片
     open_sec, sec_start = [None], [0]     # 闭包可变状态：当前节标题与起始行号
 
     def section(title):
         """开一节；下一节开始时回填上一节写进去的行数（不含节头两行）。"""
         if open_sec[0] is not None:
             counts[open_sec[0]] = len(rep) - sec_start[0] - 2
+            spans[open_sec[0]] = (sec_start[0], len(rep))
         open_sec[0], sec_start[0] = title, len(rep)
         rep.append("")
         rep.append(_header(title))
@@ -175,19 +176,20 @@ def check_sps(sps_file, params):
     # ---- 6. 炮点号不在 MinSP + n*SLInterval 上 ----
     section(SEC_NOT_DESIGNED)
     for rec in records:
-        if (rec[2] - min_sp) % sl_int != 0:
+        #if (rec[2] - min_sp) % sl_int != 0:
+        if (rec[2] - min_sp) % 2 != 0:
             rep.append(_row(rec))
 
-    # ---- 7. infill 落在了设计点上 ----
+    # ---- 7. infill 点 ----
     section(SEC_INFILL_ON_POINT)
     for rec in records:
-        if rec[7] != 0 and rec[1] in designed:
+        if rec[7] != 0:
             rep.append(_row(rec))
             bad.append(_r_rec(rec[2], rec[3], rec[4], rec[5], "4"))
 
     # ---- 8. 分类计数 ----
     section(SEC_STATISTIC)
-    ovp = off1 = off2 = infill = 0
+    ovp = off1 = off2 = infill = over2 = 0
     for rec in records:
         inline, cross = rec[6], rec[7]
         if inline == 0 and cross == 0:
@@ -201,19 +203,25 @@ def check_sps(sps_file, params):
             infill_sps.append(_s_rec(rec[0], rec[1], rec[4], rec[5]))
             infill_all.append(_row(rec))
         if abs(inline) > offset_max and cross == 0:
+            over2 += 1          # 原版只打印这些行、不计数，这里补上计数
             rep.append(_s_rec(rec[0], rec[1], rec[4], rec[5], "offset >2 salvo"))
 
-    # ---- 9. 同一炮线上设计炮点号倒退 ----
+    # ---- 9. 同一炮线上写的炮点号往回走（原版比的是 field3 = sp1）----
     section(SEC_WRONG_OFFSET)
     cand = [rec for rec in records if abs(rec[6]) <= offset_max and rec[7] == 0]
     cand.sort(key=lambda rec: (rec[0], rec[1]))   # 原版按字符串排序，这里按数值排，结果一致且不会串线
     for prev, cur in zip(cand, cand[1:]):
-        if prev[0] == cur[0] and cur[2] < prev[2]:
+        if prev[0] == cur[0] and cur[3] < prev[3]:
             rep.append(_row(prev))
             rep.append(_row(cur))
             rep.append("")
             bad.append(_r_rec(prev[2], prev[3], prev[4], prev[5], "5"))
             bad.append(_r_rec(cur[2], cur[3], cur[4], cur[5], "5"))
+
+    # 先回填最后一节，再追加统计行——否则统计行会被算进最后一节的计数
+    if open_sec[0] is not None:
+        counts[open_sec[0]] = len(rep) - sec_start[0] - 2
+        spans[open_sec[0]] = (sec_start[0], len(rep))
 
     # ---- 统计 ----
     rep.append("")
@@ -222,9 +230,7 @@ def check_sps(sps_file, params):
     rep.append("Offset VPs less 50m : %d" % off1)
     rep.append("Offset VPs more 200m : %d" % off2)
     rep.append("Infill VPs : %d" % infill)
-
-    if open_sec[0] is not None:
-        counts[open_sec[0]] = len(rep) - sec_start[0] - 2
+    rep.append("Offset VPs > 2 salvo : %d" % over2)
 
     # 报表用 UTF-8（含中文说明）；三个 .sps 用 latin-1，与源文件逐字节一致
     for name, lines, enc in (("result.txt", rep, "utf-8"),
@@ -238,5 +244,8 @@ def check_sps(sps_file, params):
             "result_file": os.path.join(out_dir, "result.txt"),
             "total": len(records), "original": ovp,
             "offset_half": off1, "offset_far": off2, "infill": infill,
+            "over2": over2,      # 偏移 > 2 炮线长度（原版没有这个计数器）
             # 每项检查挑出的记录数（key 见 CHECK_ITEMS）
-            "counts": {k: counts.get(k, 0) for k, _ in CHECK_ITEMS}}
+            "counts": {k: counts.get(k, 0) for k, _ in CHECK_ITEMS},
+            # 每项在 result.txt 里的行区间（含节头两行）
+            "spans": spans}

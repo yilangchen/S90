@@ -5,7 +5,7 @@ ui_recsps.py —— RecSPS 页面：选 SPS/RPS → 线束范围 → 检查 SPS 
   1. 选择实测炮点 .sps、实测接收点 .rps 文件，填写线束范围（起止 swath）
   2. 「检查 SPS」：只要选了实测 SPS / RPS 就能跑，检查实测炮点数据本身
      （重复、不在网格上、超出边界、点距过密、非设计点号、infill 落在设计点、
-     偏移乱序），结果写到 <sps 所在目录>/CheckSPS_Allresult/
+     偏移交叉），结果写到 <sps 所在目录>/CheckSPS_Allresult/
   3. 检查通过后「产生 SPS」才可用：在后台线程运行 run_preplan()，输出到
      <sps 所在目录>/SW<first>-SW<last>/
   4. 「修改 XPS」：显示 run_preplan 已生成的合并文件
@@ -16,10 +16,10 @@ import os
 import re
 from datetime import datetime
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QEvent, QThread, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+    QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
     QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
@@ -203,9 +203,12 @@ class RecSpsPage(QWidget):
         cl2.addWidget(self.lbl_chk_total)
         grid = QGridLayout()
         grid.setSpacing(8)
+        self._chk_spans, self._chk_report, self._chk_dir = {}, [], ""
         self.chk_cards = {}
         for i, (key, label) in enumerate(CHECK_ITEMS):
             cell = card()
+            cell.setProperty("chk_key", key)      # eventFilter 靠这个认出是哪一项
+            cell.installEventFilter(self)
             cv = QVBoxLayout(cell)
             cv.setContentsMargins(10, 8, 10, 8)
             cv.setSpacing(2)
@@ -341,11 +344,20 @@ class RecSpsPage(QWidget):
 
     def _show_chk_cards(self, result=None):
         """把检查结果同步到小卡片；result 为 None 时清空。"""
+        self._chk_spans, self._chk_report, self._chk_dir = {}, [], ""
+        if result is not None:
+            self._chk_spans = result.get("spans", {})
+            self._chk_dir = result["output_dir"]
+            try:
+                with open(result["result_file"], encoding="utf-8") as f:
+                    self._chk_report = f.read().splitlines()   # 点开小卡片时按 spans 切片
+            except OSError:
+                pass
         self.lbl_chk_total.setText(
             "尚未检查。" if result is None else
-            "共 %d 条炮点：原始 %d、偏移≤MaxOffset/2 %d、偏移>100m %d、infill %d"
+            "共 %d 条炮点：原始 %d、偏移≤MaxOffset/2 %d、偏移>100m %d、infill %d、偏移>2 salvo %d"
             % (result["total"], result["original"], result["offset_half"],
-               result["offset_far"], result["infill"]))
+               result["offset_far"], result["infill"], result["over2"]))
         self.lbl_chk_total.setStyleSheet("color: %s; background: transparent;"
                                          % (TEXT_MUTED if result is None else "#e6e8eb"))
         for key, (_, num) in self.chk_cards.items():
@@ -354,6 +366,35 @@ class RecSpsPage(QWidget):
             num.setText(n)
             num.setStyleSheet("background: transparent; font-size: 16px; font-weight: 600; color: %s;"
                               % ("#f87171" if bad else "#e6e8eb"))
+
+    def eventFilter(self, obj, ev):
+        """检查结果小卡片可点：点开显示这一项挑出的炮点。"""
+        if ev.type() == QEvent.MouseButtonRelease and obj.property("chk_key"):
+            self._show_items(obj.property("chk_key"))
+            return True
+        return super().eventFilter(obj, ev)
+
+    def _show_items(self, key):
+        """弹出这一项挑出的炮点（取自 result.txt 的对应段落）。"""
+        if not self._chk_report:
+            self._show_check("尚未检查，没有可显示的记录。", False)
+            return
+        lo, hi = self._chk_spans.get(key, (0, 0))
+        # shortcut: 真实数据可达数十万条，只渲染前 500 行；要看全部请打开 result.txt
+        rows = self._chk_report[lo:hi][:500]
+        note = "共 %d 行" % (hi - lo)
+        if hi - lo > 500:
+            note += "（只显示前 500 行，完整内容见 %s）" % self._chk_dir
+        dlg = QDialog(self)
+        dlg.setWindowTitle("检查明细 — %s" % dict(CHECK_ITEMS)[key])
+        dlg.resize(780, 500)
+        v = QVBoxLayout(dlg)
+        v.addWidget(QLabel(note + "。"))
+        txt = QPlainTextEdit()
+        txt.setReadOnly(True)
+        txt.setPlainText("\n".join(rows))
+        v.addWidget(txt)
+        dlg.exec()
 
     def _show_check(self, text, ok):
         self.grid.setText(text)
@@ -387,9 +428,9 @@ class RecSpsPage(QWidget):
             return
         self._show_chk_cards(r)
         self._show_check("检查完成：共 %d 条炮点 —— 原始 %d、偏移≤MaxOffset/2 %d、"
-                         "偏移>100m %d、infill %d。\n报告目录：%s"
+                         "偏移>100m %d、infill %d、偏移>2 salvo %d。\n报告目录：%s"
                          % (r["total"], r["original"], r["offset_half"],
-                            r["offset_far"], r["infill"], r["output_dir"]), True)
+                            r["offset_far"], r["infill"], r["over2"], r["output_dir"]), True)
         self._checked_key = self._input_key()
         self._save_to_project(self.edit_first.text().strip(), self.edit_last.text().strip())
         self._update_state()
