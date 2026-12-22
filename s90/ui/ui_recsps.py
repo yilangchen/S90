@@ -25,6 +25,8 @@ from PySide6.QtWidgets import (
 
 from s90.core.preplan import run_preplan
 from s90.core.sps_check import CHECK_ITEMS, check_sps
+from s90.data import recdb
+from s90.ui.ui_recmap import RecMapDialog
 from s90.ui.ui_style import CARD_BORDER, TEXT_MUTED, card, muted_label
 
 STEPS = ["检查 SPS", "产生 SPS", "修改 XPS"]
@@ -223,6 +225,27 @@ class RecSpsPage(QWidget):
         cl2.addLayout(grid)
         bl.addWidget(chk_box)
 
+        # ---- Rec SPS 库：每次给仪器的 SPS 存一份，用点图核对新旧位置
+        db_box = card()
+        dl = QVBoxLayout(db_box)
+        dl.setContentsMargins(18, 14, 18, 14)
+        dl.setSpacing(10)
+        dl.addWidget(QLabel("Rec SPS 库"))
+        self.lbl_db = muted_label("")
+        self.lbl_db.setWordWrap(True)
+        dl.addWidget(self.lbl_db)
+        drow = QHBoxLayout()
+        drow.setSpacing(8)
+        b = QPushButton("入 Rec 库…")
+        b.clicked.connect(self._on_import_db)
+        drow.addWidget(b)
+        b = QPushButton("看 Rec 点图")
+        b.clicked.connect(self._on_show_db)
+        drow.addWidget(b)
+        drow.addStretch(1)
+        dl.addLayout(drow)
+        bl.addWidget(db_box)
+
         # ---- 运行结果：检查 / 产生 SPS 的状态都显示在这里
         stat_box = card()
         sl = QVBoxLayout(stat_box)
@@ -269,6 +292,7 @@ class RecSpsPage(QWidget):
         self.edit_first.setText(str(saved.get("first_swath", "")))
         self.edit_last.setText(str(saved.get("last_swath", "")))
         self._update_paths()
+        self._refresh_db()
 
     def _save_to_project(self, first, last):
         self.project.data["recsps"] = {
@@ -514,6 +538,51 @@ class RecSpsPage(QWidget):
                          % (last - first + 1, n, target), True)
         self.log.appendPlainText("XPS 合并完成：%s（%d 个 swath，%d 行）"
                                  % (target, last - first + 1, n))
+
+    # ------------------------------------------------------------------ Rec SPS 库
+    def _refresh_db(self):
+        """刷新库状态那一行字。"""
+        rows = recdb.imports(self.project)
+        if not rows:
+            self.lbl_db.setText("库是空的（%s）：点「入 Rec 库」把每次给仪器的 SPS 存进来。"
+                                % os.path.join(self.project.dir, recdb.DB_NAME))
+            self.lbl_db.setStyleSheet("color: %s; background: transparent;" % TEXT_MUTED)
+            return
+        imp, path, at, n = rows[-1]
+        self.lbl_db.setText("已入库 %d 次、共 %d 个炮点。最近一次：%s（%s，%d 个点）"
+                            % (len(rows), sum(r[3] for r in rows), os.path.basename(path), at, n))
+        self.lbl_db.setStyleSheet("color: #e6e8eb; background: transparent;")
+
+    def _on_import_db(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "选择要入库的 SPS 文件",
+            os.path.dirname(self.edit_sps.text().strip()) or os.getcwd(),
+            "SPS 文件 (*.sps *.S *.s);;所有文件 (*)")
+        if not path:
+            return
+        try:
+            imp, n = recdb.add_sps(self.project, path)
+        except (ValueError, OSError) as e:
+            self._show_check("入 Rec 库失败：%s" % e, False)
+            return
+        self._refresh_db()
+        self._show_check("入 Rec 库完成：第 %d 次入库，%d 个炮点。\n文件：%s\n库里：%s"
+                         % (imp, n, path, recdb.db_path(self.project)), True)
+        self.log.appendPlainText("入 Rec 库：%s（%d 个炮点）" % (path, n))
+
+    def _on_show_db(self):
+        rows = recdb.imports(self.project)
+        if not rows:
+            self._show_check("Rec 库还是空的，先点「入 Rec 库」。", False)
+            return
+        last = rows[-1][0]
+        pts = recdb.points(self.project)
+        new = [(x, y) for imp, x, y in pts if imp == last]
+        old = [(x, y) for imp, x, y in pts if imp != last]
+        self.log.appendPlainText("Rec 点图：黄 %d 个（早先放过）、蓝 %d 个（最近一次）"
+                                 % (len(old), len(new)))
+        RecMapDialog(self, old, new,
+                     "蓝的是最近一次入库：%s（%s）" % (os.path.basename(rows[-1][1]), rows[-1][2])).exec()
 
     # ------------------------------------------------------------------ 生命周期
     def shutdown(self):
