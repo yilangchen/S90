@@ -23,13 +23,15 @@ s90/
     preplan.py           核心算法 run_preplan：逐 swath 分类、生成关系文件、震源分块、统计
   data/                  数据与持久化
     project_manager.py   项目（projects/<名>/project.json）创建/加载/列表、参数文件解析/写出
+    recdb.py             Rec SPS 库（项目文件夹下 recsps.db，sqlite）：存每次给仪器的 SPS 炮点坐标
   config/                参数定义
     param_schema.py      参数分组、中文标签、默认值、必需项 REQUIRED_KEYS、validate_params()
   ui/                    界面层（PySide6）
     ui_style.py          深色主题 QSS、muted_label()、card()
     ui_home.py           WelcomePage / WorkspacePage / PlaceholderPage
     ui_params.py         ParameterPage：参数表单、载入/保存/校验
-    ui_recsps.py         RecSpsPage：检查 SPS → 产生 SPS → 修改 XPS
+    ui_recsps.py         RecSpsPage：检查 SPS → 产生 SPS → 修改 XPS，外加 Rec SPS 库的两个按钮
+    ui_recmap.py         RecMapDialog / render_image：Rec 库点图（黄=早先放过、蓝=最近一次入库）
 docs/
   geometry.md            观测系统、分类逻辑、XPS、vib 分块（业务规则）
   sample_parameter_NIBANB5.txt              参数文件样例（新格式）
@@ -65,6 +67,10 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
     emit=日志回调)`，输出到 `<sps 所在目录>/SW<first>-SW<last>/`，界面显示统计与日志。
   - **修改 XPS**：确认 `combine sps/sw<first>-<last> to recorder.xps` 已生成并显示行数
     （该文件由 `run_preplan` 直接写出，不重复生成）。
+  - **Rec SPS 库**（`s90/data/recdb.py`）：与上面三步无关，不用参数。「入 Rec 库…」弹文件框，
+    把选中的 SPS 里每条 S 记录的东/北坐标存进 `<项目文件夹>/recsps.db`；「看 Rec 点图」打开
+    `ui_recmap.py` 的窗口，早先入库的画黄点、最近一次入库的画蓝点（后画的压在上面），
+    用来核对新 SPS 和已经放过的地方位置对不对得上。库里只存坐标，不存炮线/炮点号。
 - DesignSPS / DailySPS 目前是占位页（`PlaceholderPage`）。
 
 ## 关键约定（改动时务必保持）
@@ -94,3 +100,5 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
   少了/多个前导 0，实际为 `Z:\03_SPS design\12 NIBAN-JAWB Block5\SPS`。
 - ⏳ 尚未与 VB 原程序逐字节对比（真实数据全为正点，offset/infill 分支未被真实数据触发过）。
 - ⏳ DesignSPS / DailySPS 页面待实现。
+- ⏳ Rec SPS 库已跑通（自检 `tests/test_recdb.py`；50 万点出图约 0.8s），但还没用真实 SPS 试过，
+  也没做「同一位置但炮线/炮点号不同」的文字报告——现在只能靠点图目视。
