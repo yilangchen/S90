@@ -30,8 +30,9 @@ s90/
     ui_style.py          深色主题 QSS、muted_label()、card()
     ui_home.py           WelcomePage / WorkspacePage / PlaceholderPage
     ui_params.py         ParameterPage：参数表单、载入/保存/校验
-    ui_recsps.py         RecSpsPage：检查 SPS → 产生 SPS → 修改 XPS，外加 Rec SPS 库的两个按钮
-    ui_recmap.py         RecMapDialog / render_image：Rec 库点图（黄=早先放过、蓝=最近一次入库）
+    ui_recsps.py         RecSpsPage：检查 SPS → 产生 SPS → 修改 XPS
+    ui_recmap.py         RecLibPage / RecMapView / render_image / split：Rec SPS 库页与可缩放点图
+                      （黄=早先放过、蓝=这次入库且位置对得上、红=这次入库但库里没有）
 docs/
   geometry.md            观测系统、分类逻辑、XPS、vib 分块（业务规则）
   sample_parameter_NIBANB5.txt              参数文件样例（新格式）
@@ -47,7 +48,9 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
 
 - **欢迎页**：新建项目 / 最近项目列表（双击打开）。
 - **项目工作区**：顶部栏（项目名 + 参数文件名）、左侧导航（参数设置 / DesignSPS /
-  RecSPS / DailySPS），右侧内容区；参数未配置时三个工作页禁用。
+  RecSPS / DailySPS / Rec SPS 库），右侧内容区；参数未配置时工作页禁用。
+  `ui_home.py` 的 `NO_PARAM` 里的页不要求参数（Rec SPS 库只读项目文件夹里的 `recsps.db`），
+  加新页时照这个写法。
 - **参数设置页**：填写 / 载入参数文件（逗号或冒号格式自动识别）/ 选保存位置 /
   保存并校验；未知 key 原样保留；未保存离开会询问。保存后写 `param_file`、`param` 缓存、`configured`。
 - **配置目录**：Windows `%APPDATA%\Shooting preplan support\`，macOS
@@ -67,10 +70,16 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
     emit=日志回调)`，输出到 `<sps 所在目录>/SW<first>-SW<last>/`，界面显示统计与日志。
   - **修改 XPS**：确认 `combine sps/sw<first>-<last> to recorder.xps` 已生成并显示行数
     （该文件由 `run_preplan` 直接写出，不重复生成）。
-  - **Rec SPS 库**（`s90/data/recdb.py`）：与上面三步无关，不用参数。「入 Rec 库…」弹文件框，
-    把选中的 SPS 里每条 S 记录的东/北坐标存进 `<项目文件夹>/recsps.db`；「看 Rec 点图」打开
-    `ui_recmap.py` 的窗口，早先入库的画黄点、最近一次入库的画蓝点（后画的压在上面），
-    用来核对新 SPS 和已经放过的地方位置对不对得上。库里只存坐标，不存炮线/炮点号。
+- **Rec SPS 库**（第 4 个导航页，`ui_recmap.py` 的 `RecLibPage` + `s90/data/recdb.py`）：
+  与上面三步无关，不用参数。「入 SPS 到库…」弹文件框，把选中的 SPS 里每条 S 记录的东/北
+  坐标存进 `<项目文件夹>/recsps.db`（只存坐标，不存炮线/炮点号）。清单列出每次入库，选中
+  一行点「删除这次」就删掉那次（连同它的炮点）；「画从第几次到第几次」两个数选画哪几次，
+  范围内最新的一次当「这次」。「全图」回到全部点。
+  点图分三色：黄=早先放过、蓝=这次入库且坐标和库里某个点完全一样、红=这次入库但库里没有
+  这个位置（`split()` 判的就是坐标全等，炮点都落在 12.5m 网格上）。`RecMapView` 的交互：
+  滚轮以光标为中心缩放、左键拖动平移、**右键**拖动框选放大。视图框铺满整幅画面（东西撑满宽、
+  南北撑满高，各自算比例，会拉伸变形）。点按格子分桶（`CELLS`），缩放/平移只翻框内的格子；
+  视图盖住全部点时跳过挑点、直接画原始分组。
 - DesignSPS / DailySPS 目前是占位页（`PlaceholderPage`）。
 
 ## 关键约定（改动时务必保持）
@@ -100,5 +109,6 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
   少了/多个前导 0，实际为 `Z:\03_SPS design\12 NIBAN-JAWB Block5\SPS`。
 - ⏳ 尚未与 VB 原程序逐字节对比（真实数据全为正点，offset/infill 分支未被真实数据触发过）。
 - ⏳ DesignSPS / DailySPS 页面待实现。
-- ⏳ Rec SPS 库已跑通（自检 `tests/test_recdb.py`；50 万点出图约 0.8s），但还没用真实 SPS 试过，
-  也没做「同一位置但炮线/炮点号不同」的文字报告——现在只能靠点图目视。
+- ⏳ Rec SPS 库已跑通（自检 `tests/test_recdb.py`），但还没用真实 SPS 试过。速度：50 万点
+  全图约 1.1s，放大后重画约 7ms——慢的只有「全图」和范围选得很宽的时候。
+  「不一致」只按坐标全等判，库里不存炮线/炮点号，所以同一位置换了号看不出来。

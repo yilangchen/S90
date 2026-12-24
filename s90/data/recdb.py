@@ -62,10 +62,25 @@ def imports(project):
         con.close()
 
 
-def points(project):
-    """全部炮点坐标，按入库号排好：[(入库号, 东坐标, 北坐标), ...]。"""
+def points(project, imps=None):
+    """炮点坐标，按入库号排好：[(入库号, 东坐标, 北坐标), ...]。imps 给了就只取这几次的。"""
     con = _connect(project)
     try:
-        return con.execute("SELECT imp, x, y FROM shot ORDER BY imp").fetchall()
+        if imps is None:
+            return con.execute("SELECT imp, x, y FROM shot ORDER BY imp").fetchall()
+        return con.execute("SELECT imp, x, y FROM shot WHERE imp IN (%s) ORDER BY imp"
+                           % ",".join("?" * len(imps)), imps).fetchall()
     finally:
         con.close()
+
+
+def delete(project, imp):
+    """删掉第 imp 次入库（它的炮点连同那条记录），返回删掉的炮点数。"""
+    con = _connect(project)
+    try:
+        n = con.execute("DELETE FROM shot WHERE imp = ?", (imp,)).rowcount
+        con.execute("DELETE FROM import WHERE id = ?", (imp,))
+        con.commit()
+    finally:
+        con.close()
+    return n

@@ -19,7 +19,12 @@ PAGES = [
      "按 swath 输出给仪器（MESA/record）的 SPS / RPS / XPS 关系文件。"),
     ("DailySPS", "DailySPS 每日 SPS",
      "按施工日整理的炮点计划。"),
+    ("RecDB", "Rec SPS 库",
+     "把每次给仪器的 SPS 存进项目库，用点图核对新位置和已经放过的地方。"),
 ]
+
+# 不需要参数就能用的页：Rec 库只读项目文件夹里的 recsps.db
+NO_PARAM = {"RecDB"}
 
 
 
@@ -254,8 +259,9 @@ class WorkspacePage(QWidget):
             self.side_hint.setText("尚未设置参数")
         ready = p.param_ready()
         for key, _, _ in PAGES:
-            self.nav[key].setEnabled(ready)
-            self.nav[key].setToolTip("" if ready else "请先完成参数设置")
+            ok = ready or key in NO_PARAM
+            self.nav[key].setEnabled(ok)
+            self.nav[key].setToolTip("" if ok else "请先完成参数设置")
 
     # ------------------------------------------------------------------ 内容区
     def set_content(self, widget, active_key=None):

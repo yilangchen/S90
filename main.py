@@ -19,8 +19,9 @@ from PySide6.QtWidgets import (
 )
 
 from s90.data.project_manager import Project, last_project_path, set_last_project
-from s90.ui.ui_home import PAGES, PlaceholderPage, WelcomePage, WorkspacePage
+from s90.ui.ui_home import NO_PARAM, PAGES, PlaceholderPage, WelcomePage, WorkspacePage
 from s90.ui.ui_params import ParameterPage
+from s90.ui.ui_recmap import RecLibPage
 from s90.ui.ui_recsps import RecSpsPage
 from s90.ui.ui_style import GLOBAL_QSS
 
@@ -136,7 +137,7 @@ class MainWindow(QWidget):
                 self.workspace.select("params")
                 return
             self._drop_param_page()
-        if not self.project.param_ready() and key != "params":
+        if not self.project.param_ready() and key != "params" and key not in NO_PARAM:
             QMessageBox.information(self, "提示", "请先完成参数设置。")
             self._open_param_page()
             return
@@ -153,6 +154,8 @@ class MainWindow(QWidget):
             page = RecSpsPage(self.project)
             self.recsps_page = page
             return page
+        if key == "RecDB":
+            return RecLibPage(self.project)
         self.recsps_page = None
         return self._placeholder(key)
 
