@@ -83,7 +83,8 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
   `Block`（用项目名代替）、`BOline/BOpoint/BOx/BOy`（只进汇总表 `Survey Origin:` 一行，
   做成可选折叠区）。`SOx` `SOpoint` 待定，见下面「待定」。
 
-  **② 推导链**（`Theo SPS Deisgn.vb:148-282`；按这个顺序实现，每步都能单独核对）
+  **② 推导链**（`Theo SPS Deisgn.vb:148-282`；完整公式、两种观测系统的分段、
+  参数对照表见 [docs/geometry.md](docs/geometry.md) 的「理论设计侧」一节）
   1. **间距 → 号增量**：`Rpointincrece = RP距/12.5` 等四个。⚠ VB 里这四个是 `Integer`
      （`:52`），除不尽会**悄悄四舍五入**（101m → 8.08 → 8），用现成的 `clng()`，
      给警告而不是报错。
