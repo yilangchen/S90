@@ -27,7 +27,12 @@ s90/
   config/                参数定义
     param_schema.py      参数分组、中文标签、默认值、必需项 REQUIRED_KEYS、validate_params()
   ui/                    界面层（PySide6）
-    ui_style.py          深色主题 QSS、muted_label()、card()
+    ui_style.py          界面语义令牌 + GLOBAL_QSS：macOS / Apple HIG 风。浅色 / 深色两套
+                      令牌，导入时读 Windows 注册表（AppsUseLightTheme）挑一套，非 Windows
+                      退回深色——所以主题在启动时定死，中途换系统主题要重启才生效。
+                      圆角固定两档 R_CTRL（控件）/ R_CARD（卡片）；Qt 的 QSS 不支持
+                      box-shadow，卡片的柔和阴影走 card() 里的 QGraphicsDropShadowEffect。
+                      颜色只在这里定义，界面文件不要写死 hex；自检 tests/test_style.py
     ui_home.py           WelcomePage / WorkspacePage / PlaceholderPage
     ui_params.py         ParameterPage：参数表单、载入/保存/校验
     ui_recsps.py         RecSpsPage：检查 SPS → 产生 SPS → 修改 XPS

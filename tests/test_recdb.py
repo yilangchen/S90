@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QApplication
 
 from s90.data import recdb
 from s90.data.project_manager import Project
-from s90.ui.ui_recmap import _BAD, _OK, _OLD, RecMapView, fit_view, render_image, split
+from s90.ui.ui_recmap import _BAD, _BG, _OK, _OLD, RecMapView, fit_view, render_image, split
 from tests.test_sps_check import sps_line
 
 # (炮线号, 炮点号, 东坐标, 北坐标)
@@ -93,7 +93,7 @@ class MapTest(unittest.TestCase):
         self.assertEqual(img.pixel(0, 10), qRgb(0xfa, 0xc1, 0x1b))   # 早先的黄点
         self.assertEqual(img.pixel(0, 0), qRgb(0x60, 0xa5, 0xfa))    # 这次的蓝点（北在上）
         self.assertEqual(img.pixel(10, 10), qRgb(0xf8, 0x71, 0x71))  # 对不上的红点
-        self.assertEqual(img.pixel(5, 5), qRgb(0x15, 0x18, 0x1d))    # 空白处是底色
+        self.assertEqual(img.pixel(5, 5), _BG)    # 空白处是底色
 
     def test_view_fills_frame(self):
         # 东西很长、南北很窄的框也要铺满整幅：东西南北各算各的比例，不居中留白
@@ -106,6 +106,6 @@ class MapTest(unittest.TestCase):
         img = render_image([(_OLD, [(10, 20), (0, 5), (0, 0), (50, 20)])], (0, 10, 5, 20), 11, 11)
         self.assertEqual(img.pixel(10, 0), qRgb(0xfa, 0xc1, 0x1b))
         self.assertEqual(img.pixel(0, 10), qRgb(0xfa, 0xc1, 0x1b))
-        self.assertEqual(img.pixel(5, 5), qRgb(0x15, 0x18, 0x1d))
+        self.assertEqual(img.pixel(5, 5), _BG)
         # 所有点重合也要有视图框，不能除零
         self.assertEqual(fit_view([(3.0, 3.0)], []), (3.0, 4.0, 3.0, 4.0))

@@ -17,13 +17,24 @@ from PySide6.QtWidgets import (
 )
 
 from s90.data import recdb
-from s90.ui.ui_style import TEXT_MUTED, card, muted_label
+from s90.ui.ui_style import BG, TEXT, TEXT_MUTED, card, muted_label
 
 W, H = 1000, 700                  # 控件还没显示出来时的默认点图尺寸
-_OLD = qRgb(0xfa, 0xc1, 0x1b)     # 黄：早先入库（已经放过）
-_OK = qRgb(0x60, 0xa5, 0xfa)      # 蓝：这次入库、位置和库里对得上
-_BAD = qRgb(0xf8, 0x71, 0x71)     # 红：这次入库、库里没有这个位置
-_BG = qRgb(0x15, 0x18, 0x1d)
+def _qrgb(hex):
+    """'#rrggbb' → qRgb，颜色令牌和点图共用一套写法。"""
+    h = hex.lstrip("#")
+    return qRgb(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def _hex(qrgb):
+    """qRgb → '#rrggbb'，给富文本图例用。"""
+    return "#%02x%02x%02x" % ((qrgb >> 16) & 0xff, (qrgb >> 8) & 0xff, qrgb & 0xff)
+
+
+_OLD = _qrgb("#fac11b")     # 黄：早先入库（已经放过）
+_OK = _qrgb("#60a5fa")      # 蓝：这次入库、位置和库里对得上
+_BAD = _qrgb("#f87171")     # 红：这次入库、库里没有这个位置
+_BG = _qrgb(BG)              # 点图底色跟页面底色同一个令牌
 CELLS = 64                        # 格子索引每个方向的分格数
 
 
@@ -291,13 +302,15 @@ class RecLibPage(QWidget):
         imp, path, at, cnt = shown[-1]
         self.lbl_db.setText("已入库 %d 次、共 %d 个炮点。这次画的最新一次：%s（%s，%d 个点）"
                             % (n, sum(r[3] for r in rows), os.path.basename(path), at, cnt))
-        self.lbl_db.setStyleSheet("color: #e6e8eb; background: transparent;")
+        self.lbl_db.setStyleSheet("color: %s; background: transparent;" % TEXT)
         old, match, miss = split(recdb.points(self.project, [r[0] for r in shown]), imp)
         self.map.set_points(old, match, miss)
-        self.lbl_split.setText('<span style="color:#fac11b">■</span> 早先放过 %d　'
-                               '<span style="color:#60a5fa">■</span> 这次入库、位置对得上 %d　'
-                               '<span style="color:#f87171">■</span> 这次入库、库里没有这个位置 %d'
-                               % (len(old), len(match), len(miss)))
+        # 图例文字和点图共用同一批颜色，改一处两边都跟着变
+        self.lbl_split.setText('<span style="color:%s">■</span> 早先放过 %d　'
+                               '<span style="color:%s">■</span> 这次入库、位置对得上 %d　'
+                               '<span style="color:%s">■</span> 这次入库、库里没有这个位置 %d'
+                               % (_hex(_OLD), len(old), _hex(_OK), len(match),
+                                  _hex(_BAD), len(miss)))
 
     def _on_delete(self):
         rows = recdb.imports(self.project)
