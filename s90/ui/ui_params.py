@@ -13,7 +13,8 @@ from PySide6.QtWidgets import (
 
 from s90.config.param_schema import DEFAULTS, GROUPS, validate_params
 from s90.data.project_manager import default_share_dir, param_file_ext, parse_parameter_file, write_parameter_file
-from s90.ui.ui_style import CARD_BORDER, card, muted_label
+from s90.ui.ui_style import (CARD_BORDER, SURFACE_ALT, TEXT_BAD, TEXT_OK,
+                             TEXT_WARN, card, muted_label)
 
 FORMAT_LABELS = [("comma", "逗号分隔（Key,Value）"), ("colon", "冒号分隔（Key: Value）")]
 
@@ -131,7 +132,7 @@ class ParameterPage(QWidget):
         # ---- 校验提示
         self.lbl_errors = QLabel("")
         self.lbl_errors.setWordWrap(True)
-        self.lbl_errors.setStyleSheet("color: #f87171; background: transparent;")
+        self.lbl_errors.setStyleSheet(f"color: {TEXT_BAD}; background: transparent;")
         self.lbl_errors.hide()
         bl.addWidget(self.lbl_errors)
         bl.addStretch(1)
@@ -140,7 +141,7 @@ class ParameterPage(QWidget):
 
         # ---- 底部按钮栏
         footer = QWidget()
-        footer.setStyleSheet("QWidget { background: #1b1e24; border-top: 1px solid %s; }" % CARD_BORDER)
+        footer.setStyleSheet(f"QWidget {{ background: {SURFACE_ALT}; border-top: 1px solid {CARD_BORDER}; }}")
         fl = QHBoxLayout(footer)
         fl.setContentsMargins(28, 10, 28, 10)
         fl.addStretch(1)
@@ -333,13 +334,13 @@ class ParameterPage(QWidget):
         p = self.project
         if self.dirty:
             self.lbl_save_state.setText("● 有未保存的修改")
-            self.lbl_save_state.setStyleSheet("color: #fbbf24; background: transparent;")
+            self.lbl_save_state.setStyleSheet(f"color: {TEXT_WARN}; background: transparent;")
         elif p.param_ready():
             self.lbl_save_state.setText("✓ 已保存：" + os.path.basename(p.param_file or ""))
-            self.lbl_save_state.setStyleSheet("color: #34d399; background: transparent;")
+            self.lbl_save_state.setStyleSheet(f"color: {TEXT_OK}; background: transparent;")
         else:
             self.lbl_save_state.setText("尚未配置参数")
-            self.lbl_save_state.setStyleSheet("color: #fbbf24; background: transparent;")
+            self.lbl_save_state.setStyleSheet(f"color: {TEXT_WARN}; background: transparent;")
 
 
 def _safe_name(name):

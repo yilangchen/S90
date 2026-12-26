@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from s90.data.project_manager import list_projects, projects_dir
-from s90.ui.ui_style import CARD_BORDER, card, muted_label
+from s90.ui.ui_style import BG, CARD_BORDER, SURFACE_ALT, TEXT_OK, TEXT_WARN, card, muted_label
 
 PAGES = [
     ("DesignSPS", "DesignSPS 设计炮点",
@@ -148,7 +148,7 @@ class WorkspacePage(QWidget):
         topbar = QWidget()
         topbar.setObjectName("topbar")
         topbar.setStyleSheet(
-            "QWidget#topbar { background: #1e2127; border-bottom: 1px solid %s; }" % CARD_BORDER)
+            f"QWidget#topbar {{ background: {BG}; border-bottom: 1px solid {CARD_BORDER}; }}")
         tl = QHBoxLayout(topbar)
         tl.setContentsMargins(20, 10, 20, 10)
         self.lbl_proj = QLabel("")
@@ -177,7 +177,7 @@ class WorkspacePage(QWidget):
         side.setObjectName("sidebar")
         side.setFixedWidth(210)
         side.setStyleSheet(
-            "QWidget#sidebar { background: #15181d; border-right: 1px solid %s; }" % CARD_BORDER)
+            f"QWidget#sidebar {{ background: {SURFACE_ALT}; border-right: 1px solid {CARD_BORDER}; }}")
         sl = QVBoxLayout(side)
         sl.setContentsMargins(12, 16, 12, 16)
         sl.setSpacing(4)
@@ -249,12 +249,12 @@ class WorkspacePage(QWidget):
             name = p.param_display_name()
             text = "参数文件：%s" % name if name else "参数：已配置（内置参数）"
             self.lbl_param.setText(text)
-            self.lbl_param.setStyleSheet("background: transparent; color: #34d399;")
+            self.lbl_param.setStyleSheet(f"background: transparent; color: {TEXT_OK};")
             self.lbl_param.setToolTip(p.param_file or "")
             self.side_hint.setText("参数：" + (name or "已配置"))
         else:
             self.lbl_param.setText("参数：未配置 — 请点击「参数设置」")
-            self.lbl_param.setStyleSheet("background: transparent; color: #fbbf24;")
+            self.lbl_param.setStyleSheet(f"background: transparent; color: {TEXT_WARN};")
             self.lbl_param.setToolTip("")
             self.side_hint.setText("尚未设置参数")
         ready = p.param_ready()

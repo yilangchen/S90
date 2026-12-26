@@ -25,7 +25,8 @@ from PySide6.QtWidgets import (
 
 from s90.core.preplan import run_preplan
 from s90.core.sps_check import CHECK_ITEMS, check_sps
-from s90.ui.ui_style import CARD_BORDER, TEXT_MUTED, card, muted_label
+from s90.ui.ui_style import (CARD_BORDER, FONT_MONO, R_CTRL, SURFACE, TEXT,
+                             TEXT_BAD, TEXT_MUTED, TEXT_OK, card, muted_label)
 
 STEPS = ["检查 SPS", "产生 SPS", "修改 XPS"]
 
@@ -245,7 +246,7 @@ class RecSpsPage(QWidget):
         sl.addWidget(QLabel("运行结果"))
         self.grid = QLabel("尚未运行「产生 SPS」。")
         self.grid.setWordWrap(True)
-        self.grid.setStyleSheet("background: transparent; color: #8b93a1;")
+        self.grid.setStyleSheet(f"background: transparent; color: {TEXT_MUTED};")
         sl.addWidget(self.grid)
         bl.addWidget(stat_box)
 
@@ -259,8 +260,9 @@ class RecSpsPage(QWidget):
         self.log.setReadOnly(True)
         self.log.setMinimumHeight(160)
         self.log.setStyleSheet(
-            "QPlainTextEdit { background: #15181d; border: 1px solid %s; border-radius: 6px;"
-            " color: #d1d5db; font-family: Menlo, Consolas, monospace; font-size: 12px; }" % CARD_BORDER)
+            f"QPlainTextEdit {{ background: {SURFACE}; border: 1px solid {CARD_BORDER};"
+            f" border-radius: {R_CTRL}; color: {TEXT};"
+            f" font-family: {FONT_MONO}; font-size: 12px; }}")
         ll.addWidget(self.log)
         bl.addWidget(log_box)
 
@@ -308,10 +310,10 @@ class RecSpsPage(QWidget):
                 self.edit_first.text().strip() or "?",
                 self.edit_last.text().strip() or "?"))
             self.lbl_out.setText(out)
-            self.lbl_out.setStyleSheet("color: #e6e8eb; background: transparent;")
+            self.lbl_out.setStyleSheet(f"color: {TEXT}; background: transparent;")
         else:
             self.lbl_out.setText("先选择实测炮点 SPS 文件，输出到其所在目录")
-            self.lbl_out.setStyleSheet("color: #8b93a1; background: transparent;")
+            self.lbl_out.setStyleSheet(f"color: {TEXT_MUTED}; background: transparent;")
 
     def _invalidate(self, *_):
         """输入改动后作废检查结果与后续按钮（运行中不改，避免线程引用被清）。"""
@@ -321,7 +323,7 @@ class RecSpsPage(QWidget):
         self._out_dir = None
         self._show_chk_cards(None)
         self.grid.setText("尚未运行「产生 SPS」。")
-        self.grid.setStyleSheet("background: transparent; color: #8b93a1;")
+        self.grid.setStyleSheet(f"background: transparent; color: {TEXT_MUTED};")
         self._update_paths()
         self._update_state()
 
@@ -375,13 +377,13 @@ class RecSpsPage(QWidget):
             % (result["total"], result["original"], result["offset_half"],
                result["offset_far"], result["infill"], result["over2"]))
         self.lbl_chk_total.setStyleSheet("color: %s; background: transparent;"
-                                         % (TEXT_MUTED if result is None else "#e6e8eb"))
+                                         % (TEXT_MUTED if result is None else TEXT))
         for key, (_, num) in self.chk_cards.items():
             n = "—" if result is None else str(result["counts"].get(key, 0))
             bad = result is not None and result["counts"].get(key, 0)
             num.setText(n)
             num.setStyleSheet("background: transparent; font-size: 16px; font-weight: 600; color: %s;"
-                              % ("#f87171" if bad else "#e6e8eb"))
+                              % (TEXT_BAD if bad else TEXT))
 
     def eventFilter(self, obj, ev):
         """检查结果小卡片可点：点开显示这一项挑出的炮点。"""
@@ -414,7 +416,7 @@ class RecSpsPage(QWidget):
 
     def _show_check(self, text, ok):
         self.grid.setText(text)
-        color = "#34d399" if ok else "#f87171"
+        color = TEXT_OK if ok else TEXT_BAD
         self.grid.setStyleSheet("color: %s; background: transparent;" % color)
 
     # ------------------------------------------------------------------ 状态
@@ -492,7 +494,7 @@ class RecSpsPage(QWidget):
                result.get("total_Offset", 0), result.get("total_one_salvo", 0),
                result.get("total_two_salvo", 0), result.get("total_Infill", 0),
                result.get("total_Skip", 0)))
-        self.grid.setStyleSheet("color: #34d399; background: transparent;")
+        self.grid.setStyleSheet(f"color: {TEXT_OK}; background: transparent;")
         self.log.appendPlainText("完成：%s" % out)
         self._update_state()
 
