@@ -20,7 +20,7 @@ from PySide6.QtCore import Qt, QEvent, QThread, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-    QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from s90.core.preplan import run_preplan
@@ -56,19 +56,21 @@ class _RunThread(QThread):
     done = Signal(object)          # run_preplan 的返回 dict
     failed = Signal(str)
 
-    def __init__(self, first, last, sps_file, rps_file, params):
+    def __init__(self, first, last, sps_file, rps_file, params, vib_blocks):
         super().__init__()
         self.first = first
         self.last = last
         self.sps_file = sps_file
         self.rps_file = rps_file
         self.params = params
+        self.vib_blocks = vib_blocks
 
     def run(self):
         try:
             result = run_preplan(
                 self.first, self.last, self.sps_file, self.rps_file,
                 params=self.params,
+                vib_blocks=self.vib_blocks,
                 emit=self.log.emit,
             )
             self.done.emit(result)
@@ -157,6 +159,18 @@ class RecSpsPage(QWidget):
         self.edit_last.setMaximumWidth(180)
         self.edit_last.textChanged.connect(self._invalidate)
         row.addWidget(self.edit_last)
+        row.addStretch(1)
+        cl.addLayout(row)
+
+        row = QHBoxLayout()
+        lbl = QLabel("震源分块数")
+        lbl.setFixedWidth(150)
+        row.addWidget(lbl)
+        self.spin_vib = QSpinBox()
+        self.spin_vib.setRange(1, 99)
+        self.spin_vib.setMaximumWidth(180)
+        self.spin_vib.setToolTip("Low/Mid/High 各按东坐标均分成几块（run_preplan 的 vib_blocks）")
+        row.addWidget(self.spin_vib)
         row.addStretch(1)
         cl.addLayout(row)
 
@@ -268,6 +282,7 @@ class RecSpsPage(QWidget):
         self.edit_rps.setText(saved.get("rps_file", ""))
         self.edit_first.setText(str(saved.get("first_swath", "")))
         self.edit_last.setText(str(saved.get("last_swath", "")))
+        self.spin_vib.setValue(int(saved.get("vib_blocks", 1) or 1))
         self._update_paths()
 
     def _save_to_project(self, first, last):
@@ -276,6 +291,7 @@ class RecSpsPage(QWidget):
             "rps_file": self.edit_rps.text().strip(),
             "first_swath": first,
             "last_swath": last,
+            "vib_blocks": self.spin_vib.value(),
         }
         try:
             self.project.save()
@@ -453,7 +469,7 @@ class RecSpsPage(QWidget):
         self.log.appendPlainText("[%s] 开始处理 SW%d～SW%d" % (
             datetime.now().strftime("%H:%M:%S"), first, last))
 
-        self._thread = _RunThread(first, last, sps, rps, params)
+        self._thread = _RunThread(first, last, sps, rps, params, self.spin_vib.value())
         self._thread.log.connect(self._on_run_log)
         self._thread.done.connect(self._on_run_done)
         self._thread.failed.connect(self._on_run_failed)
@@ -494,6 +510,7 @@ class RecSpsPage(QWidget):
     def _block_inputs(self, block):
         for w in (self.edit_sps, self.edit_rps, self.edit_first, self.edit_last):
             w.setReadOnly(block)
+        self.spin_vib.setEnabled(not block)
 
     # ------------------------------------------------------------------ 步骤 3：修改 XPS
     def _on_modify_xps(self):

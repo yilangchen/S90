@@ -57,7 +57,9 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
   `~/Library/Application Support/Shooting preplan support/`，Linux `~/.config/Shooting preplan support/`；
   `projects/` 放项目，`last_project.txt` 记录上次打开的项目（启动自动恢复）。
 - **RecSPS 页**（`ui_recsps.py`）：
-  - 输入：实测 SPS / RPS 路径、起止 swath（保存在 `project.json` 的 `recsps` 字段）。
+  - 输入：实测 SPS / RPS 路径、起止 swath、震源分块数（保存在 `project.json` 的 `recsps` 字段）。
+    分块数传给 `run_preplan(..., vib_blocks=N)`：Low/Mid/High 各按东坐标均分成 N 块
+    （N=1 就是不分块）。
   - **检查 SPS**（`s90/core/sps_check.py`，移植自原版 `Button2_Click`）：只要选了实测
     SPS / RPS 就能跑，不需要线束范围。逐条检查实测炮点：重复、不在 12.5m 网格上、
     炮线/炮点号超出工区范围（`SWSL`～`MaxSL`、`MinSP`～`MaxSP`）、点距过密、
