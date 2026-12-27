@@ -14,7 +14,7 @@ from s90.ui.ui_style import BG, CARD_BORDER, SURFACE_ALT, TEXT_OK, TEXT_WARN, ca
 
 PAGES = [
     ("DesignSPS", "DesignSPS 设计炮点",
-     "读取预设计目录中的炮点/接收点，生成 shooting plan（含偏移、infill、skip）。"),
+     "按观测系统几何算出理论炮点 / 接收点，生成 RecSPS 页要吃的预设计文件。"),
     ("RecSPS", "RecSPS 生产 SPS",
      "按 swath 输出给仪器（MESA/record）的 SPS / RPS / XPS 关系文件。"),
     ("DailySPS", "DailySPS 每日 SPS",
@@ -23,8 +23,9 @@ PAGES = [
      "把每次给仪器的 SPS 存进项目库，用点图核对新位置和已经放过的地方。"),
 ]
 
-# 不需要参数就能用的页：Rec 库只读项目文件夹里的 recsps.db
-NO_PARAM = {"RecDB"}
+# 不需要参数就能用的页：Rec 库只读项目文件夹里的 recsps.db；
+# DesignSPS 自己收一整套观测系统参数（见 ui_desigsps.py），不读项目参数文件。
+NO_PARAM = {"RecDB", "DesignSPS"}
 
 
 

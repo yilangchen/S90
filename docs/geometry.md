@@ -3,6 +3,11 @@
 > 算法与业务规则参考。代码结构见 [CLAUDE.md](../CLAUDE.md)，用法见 [README.md](../README.md)。
 
 
+> 前面的各节讲 `run_preplan`：拿实测 SPS/RPS，按几何分类，出关系文件。
+> 最后一节讲它的**上游**——理论设计器 `Theo SPS Deisgn.vb`：不读任何实测数据，
+> 纯按观测系统几何算出「应该怎么放炮」。
+
+
 ## 类型与方向
 
 **正交线束型（orthogonal swath）**：
@@ -111,3 +116,170 @@ croselineoffsst = |(realsl - sl1) × 12.5|   # 垂直测线（南北）方向
 - `nblocks` 由用户在界面上直接输入（默认 1），**不再读取 `Splitvib` 文件**。
 - 分界：每组从 `mincorx = Originalcorx - 2.5` 到 `maxcorx = max(组内 corx)` 均分，
   第 i 块 `[mincorx+(i-1)w, mincorx+i w)`，最后一块右端闭到 `maxcorx`（`w=(max-min)/n`）。
+
+## 理论设计侧（`Theo SPS Deisgn.vb`）
+
+设计侧和 `run_preplan` 共用同一套编号↔坐标换算、同一套三排炮排距；差别只在
+**范围怎么定**、以及**设计文件没有 `H00` 头**。下面行号都指根目录的 `Theo SPS Deisgn.vb`。
+
+### 两种观测系统
+
+界面上选（原 `ComboBox1`），决定每 swath 有几排炮、怎么滚进滚出：
+
+| | 炮排 | 排距 | 滚进 → 滚出分段 |
+|---|---|---|---|
+| **WAS-1**（单边滚） | L、H 两排 | `Spread × Rlineincrece` | 只H → L+H → 只L |
+| **WAS-1.5**（双边滚） | L、M、H 三排 | `Spread × Rlineincrece` | 只H → M+H → M+H+L → M+L → 只L |
+
+`Spread` = 原 `Spread` 参数 = 项目参数 `RLSpreadinOneSW`（单 swath 接收线数，40）。
+分段边界都是 `Firstswath + Spread/2` 与 `Lastswath - Spread/2`；WAS-1.5 中间再多
+两个边界 `+Spread` / `-Spread`（`:611`、`:650`、`:714`、`:809`、`:873`）。
+
+### 三排炮在设计侧的位置
+
+`:580-585`（WAS-1.5）、`:942-945`（WAS-1）。`sl1` 是每排第一条炮线号，
+每排最后一条 = `sl1 + Rlineincrece - Slineincrece`：
+
+```
+WAS-1.5   H1 = (swath-Firstswath)×Rlineincrece + FirstSline + Spread×Rlineincrece
+          M1 = H1 - Spread×Rlineincrece          L1 = H1 - 2×Spread×Rlineincrece
+WAS-1     H1 = (swath-Firstswath)×Rlineincrece + FirstSline + Spread×Rlineincrece/2
+          L1 = H1 - Spread×Rlineincrece          （无 M）
+```
+
+排距 `Spread × Rlineincrece` = `Rlperswath × Rlineincrece`，与 `preplan.py:262-275` 的
+`LowFsp`/`MiddleFsp`/`HighFsp` 一致——**WAS-1.5 的 L/M/H 就是 `preplan` 的 Low/Middle/High**。
+
+⚠ WAS-1 只有两排、排距相同，所以它的前排 H 落在 `preplan` 认为的 **Middle** 位置上，
+工区里没有 High 排炮点。这条还没用真实数据验证过。
+
+### 每排几条炮线 + V 码
+
+```
+每排炮线数 = (Rlineincrece - Slineincrece) / Slineincrece + 1
+```
+
+SPS 记录里的 V 码就是排号，DSS `sv_src` 文件的 `PointCd` 同值：
+
+| 排 | SPS | DSS `PointCd` | 相对排列的位置 |
+|---|---|---|---|
+| Middle 中排 | `1V1` | 1 | `firstRL < realsl < lastRL` |
+| High 前排 | `1V2` | 2 | `realsl > lastRL` |
+| Low 后排 | `1V3` | 3 | `realsl < firstRL` |
+
+### 排列窗（每 swath 的接收线范围）
+
+`:587-595` / `:947-954`，两端裁到 `[FirstRline, LastRline]`：
+
+```
+frl = (swath - Firstswath - Spread/2) × Rlineincrece + FirstRline
+lrl = (swath - Firstswath + Spread/2 - 1) × Rlineincrece + FirstRline
+```
+
+窗宽 = `Spread` 条接收线，随 swath 号向北滑。
+
+### 范围怎么从工区边界推出来
+
+设计侧不直接填线号/点号范围，而是从**满覆盖矩形** `Full Xmin/Xmax/Ymin/Ymax` 反推
+（`:148-282`）。四步：
+
+**1. 间距 → 号增量**（`:148-151`）
+
+```
+Rpointincrece = RP Intervel / 12.5        Rlineincrece = RL Intervel / 12.5
+Spointincrece = SP Intervel / 12.5        Slineincrece = SL Intervel / 12.5
+```
+
+⚠ 设计参数文件里这四个间距是**米**，项目参数 `RLInterval`/`SLInterval` 是**号增量**——
+两套单位并存。而且 VB 里这四个变量声明成 `Integer`（`:52`），**除不尽会悄悄四舍五入**
+（101m → 8.08 → 8）；移植时用 `clng()`，并给警告而不是报错。
+
+**2. 北边界 → 接收线范围**（`:157-231`）
+
+```
+line1 = (Full Ymin - Oy) × Rlineincrece / RL Intervel + Oline
+line2 = (Full Ymax - Oy) × Rlineincrece / RL Intervel + Oline
+
+往外扩：  WAS-1 扩 Spread/2 条；WAS-1.5 扩 Spread×3/4 条
+FirstRline = 向下对齐到接收线网格        LastRline = 向上对齐
+```
+
+那 22 行 `Fix(...)` 分支（`:164-190`、`:201-227`）看着吓人，其实等价于 `floor`/`ceil`
+各一句——VB 的 `Fix` 朝零取整，靠 `±Rlineincrece` 补偿负方向。移植时浮点先按 10 位
+小数舍一下再取整，免得差一条线。
+
+**3. 东边界 → 炮点范围**（`:234-280`）
+
+```
+point1 = (Full Xmin - SOx) × Spointincrece / SP Intervel + SOpoint
+point2 = (Full Xmax - SOx) × Spointincrece / SP Intervel + SOpoint
+
+FirstSpoint = 朝西对齐到炮点网格，再往西扩 Totalchannel/4 × Rpointincrece 个点号
+LastSpoint  = 朝东对齐，再往东扩同样多
+```
+
+用的是**炮点侧起算** `SOx`/`SOpoint`，不是 `Ox`/`Opoint`。
+⚠ `LastSpoint` 拿 `FirstSpoint` 当锚点算（`:267-272`），改 `Xmin` 会连带把 `Xmax`
+那端挪一个步长；东西两侧的 `.5` 临界值还不一致（`:245` 用 `<=0.5`、`:254` 用 `<0.5`）。
+
+**4. 一行推剩下的**（`:277-282`）
+
+```
+FirstSline  = FirstRline - Rlineincrece + 1       LastSline = LastRline + Rlineincrece - 1
+FirstRpoint = FirstSpoint + 1                     LastRpoint = LastSpoint - 1
+Lastswath   = Firstswath + (LastRline - FirstRline) / Rlineincrece + 1
+```
+
+炮点和接收点错开一个 12.5m 步长（`+1` / `-1`），所以设计上两者不共点。
+`Lastswath` 是算出来的，不是输入。
+
+### 设计侧的 XPS 道号
+
+`:623-641`，5 处几乎一样的拷贝。每个炮点在排列窗内逐条接收线展开：
+
+```
+xpsfrp = sp - Totalchannel/2 × Rpointincrece + 1
+xpslrp = sp + Totalchannel/2 × Rpointincrece - 1     （Rpointincrece==1 时右端不 -1）
+两端裁到 [FirstRpoint, LastRpoint]
+
+nper     = (xpslrp - xpsfrp) / Rpointincrece + 1     每条线的接收点数
+fchannel = (x-1) × nper + 1                          x = 1..(lrl-frl)/Rlineincrece+1
+lchannel = x × nper                                  道号跨接收线连编
+```
+
+行格式与 `preplan.py:477-486` 的 `x_line` **逐字符相同**（`"X"` + 16 空格 + 10/10/6/5 +
+`"1"` + 10/10/10 + `"1"`），移植时抽成共用函数。
+
+### 设计输出文件
+
+| 文件 | 内容 |
+|---|---|
+| `SPS/<swath>.sps` / `.xps` / `.rps` | **就是参数 `Path` 指向的预设计文件**，`run_preplan` 逐 swath 读它 |
+| `Upload to DSS/<前缀>_sv_src_preplan.txt` | `Line,Station,PointCd,Easting,Northing,Swath`，全部设计炮点 |
+| `Upload to DSS/<前缀>_sv_rec_preplan.txt` | `Line,Station,IndexCd,Easting,Northing`，全部设计接收点 |
+| `Upload to DSS/<前缀>_sv_pplan_doc.txt` | 人读的 `PREPLAN SUMMARY SHEET` |
+| `SCR Files/<前缀>_Script_*.scr` ×3 | 绘图脚本（边框 / 线号标注 / `SW####L·H·M` 标注） |
+
+⚠ 设计侧的 SPS/RPS **没有 `H00` 头**（VB 直接 `FileOpen` 写记录），坐标用
+`Format(x,"0.0")` 一位小数；`run_preplan` 的输出有 80 列 `H00` 头、坐标两位小数。两边别混。
+
+### 设计参数对照（原 `Preplan Parameter.txt` ↔ 项目参数）
+
+`!` 分隔的 `Key=Value`，和项目参数文件（逗号分隔）是两套：
+
+| 设计侧 key | 项目参数 | 备注 |
+|---|---|---|
+| `Oline` `Opoint` `Ox` `Oy` | `SWSL` `SWSP` `SWPEasting` `SWPNorthing` | 同一个原点 |
+| `Spread` | `RLSpreadinOneSW` | 40 |
+| `Active RP`（`Totalchannel`） | `RLChannel` | 600 |
+| `First Swath` | `MinSW` | `Lastswath` 是算出来的 |
+| `RL Intervel` | `RLInterval` | ⚠ 米 vs 号增量 |
+| `RP Intervel` | 硬编码 2 | `preplan.py:158` 也硬编码 |
+| `SP Intervel` | `SLInterval` | 100m ↔ 8 号 |
+| `SL Intervel` | **没有** | 炮线距，按 VB 注释例子是 25m ↔ 2 号 |
+| `Full Xmin/Xmax/Ymin/Ymax` | **没有** | 满覆盖矩形 |
+| `SOx` `SOpoint` | **没有** | 炮点侧起算 |
+| `Linecount` | 项目名 | 只做文件名前缀 |
+| `Block` | 项目名 | 只进汇总表抬头 |
+| `BOline` `BOpoint` `BOx` `BOy` | 没有 | 只进汇总表 `Survey Origin:` 一行 |
+| `SOy` `SOline` | 没有 | ⚠ **VB 读了但全程没用**（只出现在 `:116-123` 的赋值里） |
