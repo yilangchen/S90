@@ -201,9 +201,6 @@ class WorkspacePage(QWidget):
 
         sl.addStretch(1)
         sl.addSpacing(8)
-        sec = muted_label("参数")
-        sec.setContentsMargins(12, 0, 0, 0)
-        sl.addWidget(sec)
         self.nav["params"] = self._nav_button("参数设置", "params")
         sl.addWidget(self.nav["params"])
 
