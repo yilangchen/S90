@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from s90.data.project_manager import Project, last_project_path, set_last_project
+from s90.ui.ui_desigsps import DesignSpsPage
 from s90.ui.ui_home import NO_PARAM, PAGES, PlaceholderPage, WelcomePage, WorkspacePage
 from s90.ui.ui_params import ParameterPage
 from s90.ui.ui_recmap import RecLibPage
@@ -150,6 +151,8 @@ class MainWindow(QWidget):
         return PlaceholderPage(key, "")
 
     def _page_for(self, key):
+        if key == "DesignSPS":
+            return DesignSpsPage(self.project)
         if key == "RecSPS":
             page = RecSpsPage(self.project)
             self.recsps_page = page

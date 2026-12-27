@@ -7,8 +7,9 @@ import os
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
+    QLineEdit, QMessageBox, QPushButton, QScrollArea, QSizePolicy,
+    QVBoxLayout, QWidget,
 )
 
 from s90.config.param_schema import DEFAULTS, GROUPS, validate_params
@@ -104,29 +105,51 @@ class ParameterPage(QWidget):
             gl.setContentsMargins(18, 14, 18, 14)
             gl.setSpacing(10)
             gl.addWidget(QLabel(group_title))
-            form = QFormLayout()
-            form.setLabelAlignment(Qt.AlignLeft | Qt.AlignTop)
-            form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
-            form.setHorizontalSpacing(16)
-            form.setVerticalSpacing(8)
-            for (key, label, kind, _default, required) in items:
+            # 两列排、标签在输入框上面（放左边会把输入框挤窄）；kind == "path" 的
+            # 单独占一行，保留「选择目录…」按钮。
+            paths = [it for it in items if it[2] == "path"]
+            rest = [it for it in items if it[2] != "path"]
+            for (key, label, kind, _default, required) in paths:
                 edit = QLineEdit()
                 edit.setPlaceholderText("必填" if required else "可选")
-                lbl = QLabel(label)
-                lbl.setWordWrap(True)
-                lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
                 edit.textChanged.connect(self._mark_dirty)
-                if kind == "path":
-                    edit_wrap = QHBoxLayout()
-                    edit_wrap.addWidget(edit, 1)
-                    b = QPushButton("选择目录…")
-                    b.clicked.connect(lambda _=False, e=edit: self._pick_dir(e))
-                    edit_wrap.addWidget(b)
-                    form.addRow(lbl, edit_wrap)
-                else:
-                    form.addRow(lbl, edit)
                 self.edits[key] = edit
-            gl.addLayout(form)
+                wrow = QHBoxLayout()
+                wrow.setContentsMargins(0, 0, 0, 0)
+                lbl = QLabel(label)
+                lbl.setFixedWidth(150)
+                wrow.addWidget(lbl)
+                wrow.addWidget(edit, 1)
+                b = QPushButton("选择目录…")
+                b.clicked.connect(lambda _=False, e=edit: self._pick_dir(e))
+                wrow.addWidget(b)
+                gl.addLayout(wrow)
+
+            if rest:
+                grid = QGridLayout()
+                grid.setHorizontalSpacing(18)
+                grid.setVerticalSpacing(12)
+                row = col = 0
+                for (key, label, kind, _default, required) in rest:
+                    cell = QWidget()
+                    cl = QVBoxLayout(cell)
+                    cl.setContentsMargins(0, 0, 0, 0)
+                    cl.setSpacing(4)
+                    # 格子容器要 Expanding：不设的话 grid 按内容算列宽，两列会拉歪。
+                    cell.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+                    lbl = QLabel(label)
+                    lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+                    cl.addWidget(lbl)
+                    edit = QLineEdit()
+                    edit.setPlaceholderText("必填" if required else "可选")
+                    edit.textChanged.connect(self._mark_dirty)
+                    self.edits[key] = edit
+                    cl.addWidget(edit)
+                    grid.addWidget(cell, row, col)
+                    col += 1
+                    if col == 2:
+                        col, row = 0, row + 1
+                gl.addLayout(grid)
             bl.addWidget(box)
 
         # ---- 校验提示
