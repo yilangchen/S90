@@ -14,6 +14,7 @@ main.py —— PySide6（Qt）主窗口
 import sys
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QApplication, QMessageBox, QStackedWidget, QWidget, QVBoxLayout,
 )
@@ -24,7 +25,7 @@ from s90.ui.ui_home import NO_PARAM, PAGES, PlaceholderPage, WelcomePage, Worksp
 from s90.ui.ui_params import ParameterPage
 from s90.ui.ui_recmap import RecLibPage
 from s90.ui.ui_recsps import RecSpsPage
-from s90.ui.ui_style import GLOBAL_QSS
+from s90.ui.ui_style import FONT, GLOBAL_QSS
 
 APP_TITLE = "Shooting Preplan Support"
 
@@ -174,6 +175,8 @@ class MainWindow(QWidget):
 def main():
     app = QApplication(sys.argv)
     app.setStyleSheet(GLOBAL_QSS)
+    # 页面标题靠 font().family() 取字体，QSS 管不到那里——应用字体也设成同一族
+    app.setFont(QFont(FONT))
     w = MainWindow()
     w.show()
     sys.exit(app.exec())

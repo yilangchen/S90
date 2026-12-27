@@ -204,9 +204,10 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
     缺 key 就报错，别拿 0 去算坐标。
 
 - **RecSPS 页**（`ui_recsps.py`）：
-  - 输入：实测 SPS / RPS 路径、起止 swath、震源分块数（保存在 `project.json` 的 `recsps` 字段）。
+  - 输入：实测 SPS / RPS 路径、起止 swath、震源分块数、观测系统（WAS-1 / WAS-1.5）
+    （保存在 `project.json` 的 `recsps` 字段）。
     分块数传给 `run_preplan(..., vib_blocks=N)`：Low/Mid/High 各按东坐标均分成 N 块
-    （N=1 就是不分块）。
+    （N=1 就是不分块）；观测系统只存着，还没接进 `run_preplan`。
   - **检查 SPS**（`s90/core/sps_check.py`，移植自原版 `Button2_Click`）：只要选了实测
     SPS / RPS 就能跑，不需要线束范围。逐条检查实测炮点：重复、不在 12.5m 网格上、
     炮线/炮点号超出工区范围（`SWSL`～`MaxSL`、`MinSP`～`MaxSP`）、点距过密、

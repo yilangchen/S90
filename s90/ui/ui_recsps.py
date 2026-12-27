@@ -19,12 +19,14 @@ from datetime import datetime
 from PySide6.QtCore import Qt, QEvent, QThread, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-    QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
+    QDialog, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
+    QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox,
+    QVBoxLayout, QWidget,
 )
 
 from s90.core.preplan import run_preplan
 from s90.core.sps_check import CHECK_ITEMS, check_sps
+from s90.ui.ui_desigsps import DEFAULT_GEOMETRY, GEOMETRIES
 from s90.ui.ui_style import (CARD_BORDER, FONT_MONO, R_CTRL, SURFACE, TEXT,
                              TEXT_BAD, TEXT_MUTED, TEXT_OK, card, muted_label)
 
@@ -172,6 +174,12 @@ class RecSpsPage(QWidget):
         self.spin_vib.setMaximumWidth(180)
         self.spin_vib.setToolTip("Low/Mid/High 各按东坐标均分成几块（run_preplan 的 vib_blocks）")
         row.addWidget(self.spin_vib)
+        row.addWidget(QLabel("观测系统"))
+        self.combo_geom = QComboBox()
+        self.combo_geom.addItems(GEOMETRIES)
+        self.combo_geom.setCurrentIndex(GEOMETRIES.index(DEFAULT_GEOMETRY))
+        self.combo_geom.setToolTip("WAS-1 单边滚（L/H 两排炮）；WAS-1.5 双边滚（L/M/H 三排炮）")
+        row.addWidget(self.combo_geom)
         row.addStretch(1)
         cl.addLayout(row)
 
@@ -231,7 +239,7 @@ class RecSpsPage(QWidget):
             t.setStyleSheet("background: transparent; color: %s;" % TEXT_MUTED)
             cv.addWidget(t)
             n = QLabel("—")
-            n.setStyleSheet("background: transparent; font-size: 16px; font-weight: 600;")
+            n.setStyleSheet("background: transparent; font-size: 13px; font-weight: 600;")
             cv.addWidget(n)
             self.chk_cards[key] = (t, n)
             grid.addWidget(cell, i // 4, i % 4)
@@ -262,7 +270,7 @@ class RecSpsPage(QWidget):
         self.log.setStyleSheet(
             f"QPlainTextEdit {{ background: {SURFACE}; border: 1px solid {CARD_BORDER};"
             f" border-radius: {R_CTRL}; color: {TEXT};"
-            f" font-family: {FONT_MONO}; font-size: 12px; }}")
+            f" font-family: {FONT_MONO}; font-size: 13px; }}")
         ll.addWidget(self.log)
         bl.addWidget(log_box)
 
@@ -285,6 +293,10 @@ class RecSpsPage(QWidget):
         self.edit_first.setText(str(saved.get("first_swath", "")))
         self.edit_last.setText(str(saved.get("last_swath", "")))
         self.spin_vib.setValue(int(saved.get("vib_blocks", 1) or 1))
+        geom = saved.get("geometry")
+        self.combo_geom.setCurrentIndex(
+            GEOMETRIES.index(geom) if geom in GEOMETRIES
+            else GEOMETRIES.index(DEFAULT_GEOMETRY))
         self._update_paths()
 
     def _save_to_project(self, first, last):
@@ -294,6 +306,7 @@ class RecSpsPage(QWidget):
             "first_swath": first,
             "last_swath": last,
             "vib_blocks": self.spin_vib.value(),
+            "geometry": self.combo_geom.currentText(),
         }
         try:
             self.project.save()
@@ -382,7 +395,7 @@ class RecSpsPage(QWidget):
             n = "—" if result is None else str(result["counts"].get(key, 0))
             bad = result is not None and result["counts"].get(key, 0)
             num.setText(n)
-            num.setStyleSheet("background: transparent; font-size: 16px; font-weight: 600; color: %s;"
+            num.setStyleSheet("background: transparent; font-size: 13px; font-weight: 600; color: %s;"
                               % (TEXT_BAD if bad else TEXT))
 
     def eventFilter(self, obj, ev):

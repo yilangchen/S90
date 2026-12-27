@@ -12,7 +12,7 @@ Qt 的 QSS 不支持 box-shadow，所以卡片的柔和阴影走 card() 里的 Q
 
 from string import Template
 
-FONT = '"SF Pro Text", "Segoe UI Variable Text", "Segoe UI", sans-serif'
+FONT = "Arial"
 FONT_MONO = '"SF Mono", "Cascadia Mono", Consolas, monospace'   # 日志框用等宽
 
 # 圆角按固定几档走，不用 outer - padding：卡片内边距比圆角还大，那个公式会算出负数。
