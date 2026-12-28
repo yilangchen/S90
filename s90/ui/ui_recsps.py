@@ -59,7 +59,8 @@ class _RunThread(QThread):
     done = Signal(object)          # run_preplan 的返回 dict
     failed = Signal(str)
 
-    def __init__(self, first, last, sps_file, rps_file, params, vib_blocks):
+    def __init__(self, first, last, sps_file, rps_file, params, vib_blocks,
+                 geometry):
         super().__init__()
         self.first = first
         self.last = last
@@ -67,6 +68,7 @@ class _RunThread(QThread):
         self.rps_file = rps_file
         self.params = params
         self.vib_blocks = vib_blocks
+        self.geometry = geometry
 
     def run(self):
         try:
@@ -74,6 +76,7 @@ class _RunThread(QThread):
                 self.first, self.last, self.sps_file, self.rps_file,
                 params=self.params,
                 vib_blocks=self.vib_blocks,
+                geometry=self.geometry,
                 emit=self.log.emit,
             )
             self.done.emit(result)
@@ -180,8 +183,7 @@ class RecSpsPage(QWidget):
         self.combo_geo.addItems(GEOMETRIES)
         self.combo_geo.setCurrentIndex(GEOMETRIES.index(DEFAULT_GEOMETRY))
         self.combo_geo.setMaximumWidth(180)
-        self.combo_geo.setToolTip("单边滚（L/H 两排炮）/ 双边滚（L/M/H 三排炮）。"
-                                  "还没接进 run_preplan——它现在固定按三排算")
+        self.combo_geo.setToolTip("双边滚 L/M/H 三排炮（run_preplan 默认）/ 单边滚 L/H 两排炮")
         row.addWidget(self.combo_geo)
         row.addStretch(1)
         cl.addLayout(row)
@@ -485,7 +487,8 @@ class RecSpsPage(QWidget):
         self.log.appendPlainText("[%s] 开始处理 SW%d～SW%d" % (
             datetime.now().strftime("%H:%M:%S"), first, last))
 
-        self._thread = _RunThread(first, last, sps, rps, params, self.spin_vib.value())
+        self._thread = _RunThread(first, last, sps, rps, params, self.spin_vib.value(),
+                              self.combo_geo.currentText())
         self._thread.log.connect(self._on_run_log)
         self._thread.done.connect(self._on_run_done)
         self._thread.failed.connect(self._on_run_failed)

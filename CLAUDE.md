@@ -126,8 +126,8 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
      `Lastswath = Firstswath + (LastRline - FirstRline)/Rlineincrece + 1`。
   5. **逐 swath**（`:567-920` WAS-1.5、`:930-1094` WAS-1）：排列窗 `[frl, lrl]` 共
      `Spread` 条接收线，两端裁到 `[FirstRline, LastRline]`；三排炮 L/M/H 的排距 =
-     排列宽 = `Rlperswath × Rlineincrece`，和 `preplan.py:262-275` 的
-     `LowFsp`/`MiddleFsp`/`HighFsp` 是同一套公式。WAS-1 只有 L、H 两排（滚进段只写 H、
+     排列宽 = `Rlperswath × Rlineincrece`，跟 `preplan.py` 里 `run_preplan` 的
+     「炮点排定义」是同一套公式（那段按观测系统分 WAS-1.5 / WAS-1.0 两套 if）。WAS-1 只有 L、H 两排（滚进段只写 H、
      滚出段只写 L）；WAS-1.5 有 L/M/H 三排，五段：只H → M+H → M+H+L → M+L → 只L。
      每排含 `(Rlineincrece - Slineincrece)/Slineincrece + 1` 条炮线。
      SPS 里的 V 码 = 排号：`1V1` 中排、`1V2` 前排(H)、`1V3` 后排(L)，
@@ -211,8 +211,8 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
 
 - **RecSPS 页**（`ui_recsps.py`）：
   - 输入：实测 SPS / RPS 路径、起止 swath、震源分块数、观测系统（`combo_geo`，选项跟
-    DesignSPS 共用 `ui_desigsps.GEOMETRIES`，⚠ **还没接进 `run_preplan`**——
-    它现在固定按三排炮算）。都保存在 `project.json` 的 `recsps` 字段。
+    DesignSPS 共用 `ui_desigsps.GEOMETRIES`，传给 `run_preplan(..., geometry=)`）。
+    都保存在 `project.json` 的 `recsps` 字段。
     分块数传给 `run_preplan(..., vib_blocks=N)`：Low/Mid/High 各按东坐标均分成 N 块
     （N=1 就是不分块）。
   - **检查 SPS**（`s90/core/sps_check.py`，移植自原版 `Button2_Click`）：只要选了实测
@@ -225,6 +225,18 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
     同步更新 `CHECK_ITEMS`。自检：`uv run python -m unittest discover -s tests -t .`。
   - **产生 SPS**：检查通过后才可用；`QThread` 里调 `run_preplan(..., params=项目参数,
     emit=日志回调)`，输出到 `<sps 所在目录>/SW<first>-SW<last>/`，界面显示统计与日志。
+  - **观测系统选 `geometry`**：`run_preplan(..., geometry=)`，在「炮点排定义」那一段
+    按观测系统分两套 if，各算各的 `LowFsp/LowLsp/middleFsp/middleLsp/HighFsp/HighLsp`，
+    没有的那一排给 0（下游循环本来就靠 0 跳过）。排距 `D = RLSpreadinOneSW + Rlineincrece`
+    = `Rlperswath × Rlineincrece`，`firstRL = (swath - MinDoubleSW)×Rlineincrece + MinRL`
+    是排列窗下沿线号。
+    - `WAS-1.5` 三排 L/M/H：`L = firstRL - D/2 - 线距 + 1`，M / H 各往上一个 D；
+      工区两端各让出半个排列宽没有中炮（原样，一字没改）。
+    - `WAS-1.0` 两排 L/H（照 `Theo SPS Deisgn.vb:942-945`）：`L = firstRL - 线距 + 1`、
+      `H = firstRL + D - 线距 + 1`；滚进段（`swath < minsw + Spread/2`）只有 H，
+      滚出段（`swath > maxsw - Spread/2`）只有 L。
+    ⚠ WAS-1.0 这条**还没用真实数据跑过**——它跟 WAS-1.5 的排号差半个排列宽，
+    能不能对上得看 DesignSPS 出的预设计文件。
   - **修改 XPS**：确认 `combine sps/sw<first>-<last> to recorder.xps` 已生成并显示行数
     （该文件由 `run_preplan` 直接写出，不重复生成）。
 - **Rec SPS 库**（第 4 个导航页，`ui_recmap.py` 的 `RecLibPage` + `s90/data/recdb.py`）：

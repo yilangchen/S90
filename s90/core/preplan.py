@@ -12,13 +12,15 @@ import bisect
 import os
 import shutil
 
+from s90.core.designsps import GEOMETRY_WAS1, GEOMETRY_WAS15
 from s90.core.sps_utils import (H00_LINE, SpsWriter, read_lines, load_parameters,
                                 vb_val, vb_str, clng, fmt1, fmt2, fmt4,
                                 x_line as _x_line)
 
 
 def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
-                progress_callback=None, vib_blocks=1, emit=None):
+                progress_callback=None, vib_blocks=1, emit=None,
+                geometry=GEOMETRY_WAS15):
     """执行主算法。
 
     first_swath/last_swath : int，处理的 swath 范围
@@ -27,12 +29,17 @@ def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
     params                : dict，参数（不传则自动读取参数文件）
     progress_callback     : 可选，每处理完一个 swath 回调一次(已处理个数)
     vib_blocks            : 震源分块数（Low/Mid/High 各按东坐标均分成几块），默认 1
+    geometry              : 观测系统。WAS-1.5 双边滚 L/M/H 三排（默认），
+                            WAS-1.0 单边滚 L/H 两排。下面「炮点排定义」两套各写各的
     emit                  : 可选，日志回调 emit(line)，GUI 用来显示运行日志
 
     返回 dict：统计结果。
     """
     if params is None:
         params, _ = load_parameters()
+    if geometry not in (GEOMETRY_WAS1, GEOMETRY_WAS15):
+        raise ValueError("观测系统必须是 %s 之一，现在=%r"
+                         % ("/".join((GEOMETRY_WAS1, GEOMETRY_WAS15)), geometry))
     emit = emit or (lambda _line: None)
 
     # ---- 起算点 / 观测系统参数 -------------------------------------------------
@@ -255,20 +262,45 @@ def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
         f_recrps.close()
 
         # ---- 炮点排定义 ----------------------------------------------------------
-        LowFsp = ((swath - MinDoubleSW) * Rlineincrece + MinRL
-                  - (0.5 * Rlperswath * Rlineincrece) - Rlineincrece + 1)
-        LowLsp = LowFsp + Rlineincrece - 2
+        # 两套观测系统各写各的。排距 D = RLSpreadinOneSW + Rlineincrece
+        # = Rlperswath × Rlineincrece（一个排列宽）；
+        # firstRL = (swath - MinDoubleSW)*Rlineincrece + MinRL 是排列窗的下沿线号。
+        # 这套观测系统没有的那一排一律给 0 —— 下面的循环靠 (fsp, lsp) 自己跳过，
+        # 中炮本来就是这么做的。
+        if geometry == GEOMETRY_WAS1:
+            # WAS-1.0 单边滚，L / H 两排（Theo SPS Deisgn.vb:942-945）：
+            #   L = firstRL - 线距 + 1        H = firstRL + D - 线距 + 1
+            # 滚进段只有前排 H，滚出段只有后排 L
+            Lf = (swath - MinDoubleSW) * Rlineincrece + MinRL - Rlineincrece + 1
+            Hf = (swath - MinDoubleSW) * Rlineincrece + MinRL + RLSpreadinOneSW + 1
+            if swath < minsw + Rlperswath / 2:               # 单边滚进，只 H
+                LowFsp, LowLsp = 0, 0
+                middleFsp, middleLsp = 0, 0
+                HighFsp, HighLsp = Hf, Hf + Rlineincrece - 2
+            elif swath > maxsw - Rlperswath / 2:             # 单边滚出，只 L
+                LowFsp, LowLsp = Lf, Lf + Rlineincrece - 2
+                middleFsp, middleLsp = 0, 0
+                HighFsp, HighLsp = 0, 0
+            else:                                            # 满排列双边，L + H
+                LowFsp, LowLsp = Lf, Lf + Rlineincrece - 2
+                middleFsp, middleLsp = 0, 0
+                HighFsp, HighLsp = Hf, Hf + Rlineincrece - 2
+        elif geometry == GEOMETRY_WAS15:
+            # WAS-1.5 双边滚，L / M / H 三排；工区两端各让出半个排列宽没有中炮
+            LowFsp = ((swath - MinDoubleSW) * Rlineincrece + MinRL
+                      - (0.5 * Rlperswath * Rlineincrece) - Rlineincrece + 1)
+            LowLsp = LowFsp + Rlineincrece - 2
 
-        # 中炮范围：minsw + Rlperswath/2 < swath < maxsw - Rlperswath/2 （去除硬编码）
-        if swath > minsw + Rlperswath / 2 and swath < maxsw - Rlperswath / 2:
-            middleFsp = LowFsp + RLSpreadinOneSW + Rlineincrece
-            middleLsp = LowLsp + RLSpreadinOneSW + Rlineincrece
-        else:
-            middleFsp = 0
-            middleLsp = 0
+            # 中炮范围：minsw + Rlperswath/2 < swath < maxsw - Rlperswath/2 （去除硬编码）
+            if swath > minsw + Rlperswath / 2 and swath < maxsw - Rlperswath / 2:
+                middleFsp = LowFsp + RLSpreadinOneSW + Rlineincrece
+                middleLsp = LowLsp + RLSpreadinOneSW + Rlineincrece
+            else:
+                middleFsp = 0
+                middleLsp = 0
 
-        HighFsp = LowFsp + (RLSpreadinOneSW + Rlineincrece) * 2
-        HighLsp = LowLsp + (RLSpreadinOneSW + Rlineincrece) * 2
+            HighFsp = LowFsp + (RLSpreadinOneSW + Rlineincrece) * 2
+            HighLsp = LowLsp + (RLSpreadinOneSW + Rlineincrece) * 2
 
         acdsps = []
         actuldesps = []
@@ -585,8 +617,9 @@ def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
             out.close()
 
         emit("SW%d 完成：正点 %d / 偏移 %d / infill %d / skip %d"
+             "（预设计 X 记录 %d 行）"
              % (swath, len(actuldesps), len(offsetsps1) + len(offsetsps2),
-                len(infillspsline), len(skipsps)))
+                len(infillspsline), len(skipsps), len(xps_lines)))
         if progress_callback:
             progress_callback(swath - first_swath + 1)
 

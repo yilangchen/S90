@@ -271,13 +271,12 @@ def _shot_rows(swath, d):
     """
     ri, sli, spread = d["Rlineincrece"], d["Slineincrece"], d["Spread"]
     first, last = d["FirstSwath"], d["LastSwath"]
-    # WAS-1 的前排 H 只挪半个排列宽（:942），WAS-1.5 挪一整排（:580）
-    step = spread * ri if d["geometry"] == GEOMETRY_WAS15 else spread * ri / 2
-    H1 = clng((swath - first) * ri + d["FirstSline"] + step)
-    H2 = H1 + ri - sli
+    D = spread * ri                                        # 排距 = 一个排列宽
     if d["geometry"] == GEOMETRY_WAS15:
-        M1 = H1 - spread * ri
-        L1 = H1 - spread * ri * 2
+        # WAS-1.5 双边滚，L / M / H 三排，五段（:567-920）
+        H1 = clng((swath - first) * ri + d["FirstSline"] + D)
+        M1 = H1 - D
+        L1 = H1 - D * 2
         if swath < first + spread / 2:                       # 大滚进，只 H
             rows = [(H1, 2)]
         elif swath < first + spread:                         # 中滚进，M+H
@@ -288,8 +287,10 @@ def _shot_rows(swath, d):
             rows = [(M1, 1), (L1, 3)]
         else:                                                # 小滚出，只 L
             rows = [(L1, 3)]
-    else:
-        L1 = H1 - spread * ri
+    elif d["geometry"] == GEOMETRY_WAS1:
+        # WAS-1.0 单边滚，L / H 两排，三段（:930-1094）：前排 H 只挪半个排列宽（:942）
+        H1 = clng((swath - first) * ri + d["FirstSline"] + D / 2)
+        L1 = H1 - D
         if swath < first + spread / 2:                       # 单边滚进，只 H
             rows = [(H1, 2)]
         elif swath <= last - spread / 2:                     # 满排列双边，L+H
@@ -347,12 +348,15 @@ def run_design(params, out_dir=None, emit=None, cancel=None):
     for sp in range(fsp, lsp + 1, spi):
         sx = (sp - Opoint) * m_sp / spi + Ox
         a = clng(sp - slack + 1)
-        b = clng(sp + slack - 1)
-        if geo == GEOMETRY_WAS1 and rpi == 1:      # ⚠ :963 等 3 处：Rpointincrece==1 时右端不 -1
-            b = clng(sp + slack)
+        if geo == GEOMETRY_WAS15:
+            # WAS-1.5：右端固定 -1，没有 Rpointincrece==1 的特例
+            b = clng(sp + slack - 1)
+        elif geo == GEOMETRY_WAS1:
+            # WAS-1.0：Rpointincrece == 1 时右端不 -1（Theo SPS Deisgn.vb:981/1013/1041/1070）
+            b = clng(sp + slack) if rpi == 1 else clng(sp + slack - 1)
         a = a if a > frp else frp
         b = b if b < lrp else lrp
-        # ⚠ :636 的 half 写死 /2（其余 12 处都是 /Rpointincrece+1），照抄
+        # nper = /Rpointincrece+1；half = 写死 /2 的那一档（只有 WAS-1.5 的大滚进段用）
         sp_col[sp] = (fmt1(sx), fmt2(sx), clng((b - a) / rpi + 1), clng((b - a) / 2 + 1), a, b)
     n_sp = len(sp_col)
     emit("炮点 %d 个（%d～%d）、接收点 %d 个/线 × %d 条线、%d 个 swath"
@@ -398,13 +402,21 @@ def run_design(params, out_dir=None, emit=None, cancel=None):
                         f_sps.line("S  %d.00  %d.00  1V%d%s%s %s%s"
                                    % (sl, sp, v, PAD21, sx1, sy1, PAD15))
                         shots += 1
-                        # 大滚进那一段（:636）道号写死 /2，其余 12 处都是 /Rpointincrece+1
-                        n = half if (geo == GEOMETRY_WAS15
-                                     and swath < first_swath + spread / 2) else nper
-                        for x in range(1, nwin + 1):
-                            f_xps.line(x_line(sl, sp, (x - 1) * n + 1, x * n,
-                                              w0 + (x - 1) * ri, a, b))
-                            xps_lines += 1
+                        if geo == GEOMETRY_WAS15:
+                            # WAS-1.5（Theo SPS Deisgn.vb:611-641 等 5 段）：
+                            # 只有大滚进段道号写死 /2（:636），其余段是 /Rpointincrece+1
+                            n = half if swath < first_swath + spread / 2 else nper
+                            for x in range(1, nwin + 1):
+                                f_xps.line(x_line(sl, sp, (x - 1) * n + 1, x * n,
+                                                  w0 + (x - 1) * ri, a, b))
+                                xps_lines += 1
+                        elif geo == GEOMETRY_WAS1:
+                            # WAS-1.0（Theo SPS Deisgn.vb:960-1094 三段）：
+                            # 全段都是 /Rpointincrece+1，没有 /2 那一档
+                            for x in range(1, nwin + 1):
+                                f_xps.line(x_line(sl, sp, (x - 1) * nper + 1, x * nper,
+                                                  w0 + (x - 1) * ri, a, b))
+                                xps_lines += 1
         emit("SW%d：炮点 %d、XPS %d 行、RPS %d 行" % (swath, n_shot, n_shot * nwin,
                                                      nwin * len(rp_grid)))
 

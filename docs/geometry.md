@@ -147,11 +147,20 @@ WAS-1     H1 = (swath-Firstswath)×Rlineincrece + FirstSline + Spread×Rlineincr
           L1 = H1 - Spread×Rlineincrece          （无 M）
 ```
 
-排距 `Spread × Rlineincrece` = `Rlperswath × Rlineincrece`，与 `preplan.py:262-275` 的
-`LowFsp`/`MiddleFsp`/`HighFsp` 一致——**WAS-1.5 的 L/M/H 就是 `preplan` 的 Low/Middle/High**。
+排距 `Spread × Rlineincrece` = `Rlperswath × Rlineincrece`（下面记作 **D**，一个排列宽），
+跟 `run_preplan` 里「炮点排定义」那段同一套公式（WAS-1.5 / WAS-1.0 两套 if）。
+`firstRL` = 该 swath 排列窗的下沿线号。
 
-⚠ WAS-1 只有两排、排距相同，所以它的前排 H 落在 `preplan` 认为的 **Middle** 位置上，
-工区里没有 High 排炮点。这条还没用真实数据验证过。
+| | L 排 | M 排 | H 排 |
+|---|---|---|---|
+| **WAS-1.5**（三排） | `firstRL - D/2 - 线距 + 1` | L + D | L + 2D |
+| **WAS-1.0**（两排） | `firstRL - 线距 + 1` | — | `firstRL + D - 线距 + 1` |
+
+滚进 / 滚出段缺排：WAS-1.5 工区两端各让出半个排列宽没有 M；WAS-1.0 滚进段（`swath <`
+`Firstswath + Spread/2`）只写 H、滚出段（`swath > Lastswath - Spread/2`）只写 L。
+
+⚠ WAS-1.0 这两排比 WAS-1.5 的 L/M 偏**北半个排列宽**（不是落在 Middle 上）。
+还没用真实数据验证过。
 
 ### 每排几条炮线 + V 码
 
