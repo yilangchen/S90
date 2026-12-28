@@ -87,6 +87,11 @@ def vb_str(x):
 # 格式化辅助（对应 VB 的 Format$(x, "...")）
 # ---------------------------------------------------------------------------
 
+def clng(x):
+    """模拟 VB 的 CLng()（四舍五入到整数，银行家舍入）。"""
+    return int(round(x))
+
+
 def fmt2(x):   # Format$(x, "0.00")
     return "%.2f" % x
 
@@ -95,6 +100,21 @@ def fmt1(x):   # Format$(x, "0.0")
 
 def fmt4(x):   # Format$(x, "0.0000")
     return "%.4f" % x
+
+# XPS 的 X 记录，固定列宽。preplan.py 与 designsps.py 逐字符共用这一份
+# （VB 里两处各有 5 份 / 10 份几乎一样的拷贝）。
+def x_line(sl, sp, fchannel, lchannel, xpsrl, xpsfrp, xpslrp):
+    # 道号可能是 float（preplan 里按 Double 算），vb_str 保证整数不带 ".0"
+    return ("X" + " " * 16
+            + (vb_str(sl) + ".00").rjust(10)
+            + (vb_str(sp) + ".00").rjust(10)
+            + vb_str(fchannel).rjust(6)
+            + vb_str(lchannel).rjust(5)
+            + "1"
+            + (vb_str(xpsrl) + ".00").rjust(10)
+            + (vb_str(xpsfrp) + ".00").rjust(10)
+            + (vb_str(xpslrp) + ".00").rjust(10)
+            + "1")
 
 
 # ---------------------------------------------------------------------------

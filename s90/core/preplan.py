@@ -13,12 +13,8 @@ import os
 import shutil
 
 from s90.core.sps_utils import (H00_LINE, SpsWriter, read_lines, load_parameters,
-                                vb_val, vb_str, fmt1, fmt2, fmt4)
-
-
-def clng(x):
-    """模拟 VB 的 CLng()（四舍五入到整数，银行家舍入）。"""
-    return int(round(x))
+                                vb_val, vb_str, clng, fmt1, fmt2, fmt4,
+                                x_line as _x_line)
 
 
 def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
@@ -474,16 +470,8 @@ def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
                 if Rpointincrece == 1:
                     lchannel = fchannel + (xpslrp - xpsfrp)
 
-                x_line = ("X" + " " * 16
-                          + (vb_str(infillspsl) + ".00").rjust(10)
-                          + (vb_str(infillspsp) + ".00").rjust(10)
-                          + vb_str(fchannel).rjust(6)
-                          + vb_str(lchannel).rjust(5)
-                          + "1"
-                          + (vb_str(xpsrl) + ".00").rjust(10)
-                          + (vb_str(xpsfrp) + ".00").rjust(10)
-                          + (vb_str(xpslrp) + ".00").rjust(10)
-                          + "1")
+                x_line = _x_line(infillspsl, infillspsp, fchannel, lchannel,
+                                xpsrl, xpsfrp, xpslrp)
                 f_recxps.line(x_line)
                 f_combinexps.line(x_line)
 

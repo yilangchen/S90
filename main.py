@@ -39,6 +39,7 @@ class MainWindow(QWidget):
         self.project = None
         self.param_page = None
         self.recsps_page = None
+        self.design_page = None
         self.stack = QStackedWidget()
         self.welcome = WelcomePage()
         self.workspace = WorkspacePage()
@@ -152,7 +153,9 @@ class MainWindow(QWidget):
 
     def _page_for(self, key):
         if key == "DesignSPS":
-            return DesignSpsPage(self.project)
+            # 留个引用：生成预设计跑到一半时关掉窗口，得让后台线程停下来
+            self.design_page = DesignSpsPage(self.project)
+            return self.design_page
         if key == "RecSPS":
             page = RecSpsPage(self.project)
             self.recsps_page = page
@@ -168,6 +171,8 @@ class MainWindow(QWidget):
             return
         if self.recsps_page is not None:
             self.recsps_page.shutdown()
+        if self.design_page is not None:
+            self.design_page.shutdown()
         event.accept()
 
 

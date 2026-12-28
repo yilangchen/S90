@@ -4,23 +4,30 @@ ui_desigsps.py —— DesignSPS 页面：理论 / 预设计的观测系统参数
 框照原 VB 的 `D:\\Preplan\\Preplan Parameter.txt`（`Theo SPS Deisgn.vb:61-141`）摆，
 按推导顺序分卡片：间距 → 号增量 → 接收线范围 → 炮点范围 → 逐 swath。
 
-这里只做界面与保存（存进 project.json 的 `designsps` 字段，照 RecSpsPage 存 `recsps`
-的写法）。推导与生成要等 `s90/core/designsps.py` 落地，再接「试算」「生成预设计」。
+填好参数点「生成预设计」：后台线程跑 `s90/core/designsps.py` 的 `run_design()`，
+同时把表单存进 project.json 的 `designsps` 字段（照 RecSpsPage 存 `recsps` 的写法），
+下次打开还在。跑之前先亮出规模并问一句，因为同名文件会被直接覆盖。
 
 间距填的是**米**，代码用的是**号增量**（1 号 = 12.5m），所以间距卡片下面实时显示
 换算结果——这是最容易填错的一步。
 """
 
+import glob
 import os
+import threading
+from datetime import datetime
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-    QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
+    QPlainTextEdit, QMessageBox, QPushButton, QScrollArea, QSizePolicy,
+    QVBoxLayout, QWidget,
 )
 
-from s90.ui.ui_style import TEXT_MUTED, TEXT_WARN, card, muted_label
+from s90.core.designsps import derive, run_design
+from s90.ui.ui_style import (CARD_BORDER, FONT_MONO, R_CTRL, SURFACE, TEXT,
+                             TEXT_MUTED, TEXT_OK, TEXT_WARN, card, muted_label)
 
 # 原 ComboBox1 的两个选项。WAS-1 单边滚（L/H 两排），WAS-1.5 双边滚（L/M/H 三排）。
 GEOMETRIES = ["WAS-1", "WAS-1.5"]
@@ -91,12 +98,33 @@ def increce_line(name, text):
     return "%s %g m → 号增量 %d（不是 12.5 的整数倍）" % (name, m, n), True
 
 
+class _RunThread(QThread):
+    """后台跑 run_design，全工区上亿行，跑在前台会把界面卡死。"""
+
+    log = Signal(str)
+    done = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, params):
+        super().__init__()
+        self.params = params
+        self.cancelled = threading.Event()
+
+    def run(self):
+        try:
+            self.done.emit(run_design(self.params, emit=self.log.emit,
+                                      cancel=self.cancelled.is_set))
+        except Exception as e:  # noqa: BLE001 —— 任何错误都要回报到界面
+            self.failed.emit("%s: %s" % (type(e).__name__, e))
+
+
 class DesignSpsPage(QWidget):
-    """DesignSPS 页面。填观测系统参数，存进项目。"""
+    """DesignSPS 页面。填观测系统参数，生成预设计文件。"""
 
     def __init__(self, project):
         super().__init__()
         self.project = project
+        self._thread = None
         self.edits = {}           # key -> QLineEdit
         self.combo = None         # 观测系统下拉
         self._build()
@@ -121,7 +149,7 @@ class DesignSpsPage(QWidget):
         bl.addWidget(title)
         bl.addWidget(muted_label(
             "按观测系统几何算出理论炮点 / 接收点，生成 RecSPS 页要吃的预设计文件。"
-            "填完点「保存参数」；「试算」与「生成预设计」等 s90/core/designsps.py 落地后接入。"))
+            "填完点「生成预设计」。同名文件会被直接覆盖，跑之前先亮出规模让你确认。"))
 
         for gtitle, items in GROUPS:
             box = card()
@@ -191,6 +219,36 @@ class DesignSpsPage(QWidget):
                 gl.addWidget(self.lbl_increce)
             bl.addWidget(box)
 
+        # ---- 运行结果
+        stat = card()
+        sl = QVBoxLayout(stat)
+        sl.setContentsMargins(18, 14, 18, 14)
+        sl.setSpacing(8)
+        sl.addWidget(QLabel("运行结果"))
+        self.result = QLabel("还没运行。")
+        self.result.setWordWrap(True)
+        self.result.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.result.setStyleSheet("color: %s; background: transparent;" % TEXT_MUTED)
+        sl.addWidget(self.result)
+        bl.addWidget(stat)
+
+        # ---- 日志
+        log_box = card()
+        ll = QVBoxLayout(log_box)
+        ll.setContentsMargins(18, 14, 18, 14)
+        ll.setSpacing(8)
+        ll.addWidget(QLabel("日志"))
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMinimumHeight(160)
+        self.log.setStyleSheet(
+            "QPlainTextEdit { background: %s; border: 1px solid %s;"
+            " border-radius: %s; color: %s;"
+            " font-family: %s; font-size: 12px; }"
+            % (SURFACE, CARD_BORDER, R_CTRL, TEXT, FONT_MONO))
+        ll.addWidget(self.log)
+        bl.addWidget(log_box)
+
         bl.addStretch(1)
         scroll.setWidget(body)
         outer.addWidget(scroll, 1)
@@ -198,11 +256,15 @@ class DesignSpsPage(QWidget):
         footer = QWidget()
         fl = QHBoxLayout(footer)
         fl.setContentsMargins(28, 10, 28, 10)
+        self.btn_run = QPushButton("生成预设计")
+        self.btn_run.setObjectName("primary")
+        self.btn_run.clicked.connect(self._on_run)
+        fl.addWidget(self.btn_run)
+        self.btn_stop = QPushButton("停止")
+        self.btn_stop.setEnabled(False)
+        self.btn_stop.clicked.connect(self._on_stop)
+        fl.addWidget(self.btn_stop)
         fl.addStretch(1)
-        self.btn_save = QPushButton("保存参数")
-        self.btn_save.setObjectName("primary")
-        self.btn_save.clicked.connect(self._on_save)
-        fl.addWidget(self.btn_save)
         outer.addWidget(footer)
 
     # ------------------------------------------------------------------ 数据
@@ -216,17 +278,97 @@ class DesignSpsPage(QWidget):
             self.combo.setCurrentIndex(GEOMETRIES.index(g))
 
     def collect(self):
-        """表单当前值（含观测系统），供保存与将来的 derive() 用。"""
+        """表单当前值（含观测系统），直接喂给 derive() / run_design()。"""
         data = {k: e.text().strip() for k, e in self.edits.items()}
         data["geometry"] = self.combo.currentText()
         return data
 
-    def _on_save(self):
-        self.project.data["designsps"] = self.collect()
+    def _on_run(self):
+        data = self.collect()
+        try:
+            d = derive(data)          # 先算一遍：缺参数 / 范围算不出来就在这里挡掉
+        except ValueError as e:
+            QMessageBox.warning(self, "参数不对", str(e))
+            return
+
+        msg = ("将生成 SW%d～SW%d 共 %d 个 swath 的预设计文件，"
+               "预计炮点 %s 个、接收点 %s 个。\n保存目录：%s\n"
+               % (d["FirstSwath"], d["LastSwath"], d["Swaths"],
+                  format(d["totalsp"], ","), format(d["totalrp"], ","), data["out_dir"]))
+        n = len(glob.glob(os.path.join(data["out_dir"], "SPS", "*.sps")))
+        if n:
+            msg += "该目录已有 %d 个 .sps，会被覆盖。\n" % n
+        for w in d["warnings"]:
+            msg += "警告：%s\n" % w
+        if QMessageBox.question(self, "生成预设计", msg,
+                                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+
+        # 记下这次填了什么，下次打开还在；存不下不算失败
+        self.project.data["designsps"] = data
         try:
             self.project.save()
-        except OSError as e:
-            QMessageBox.warning(self, "保存失败", str(e))
+        except OSError:
+            pass
+
+        self._thread = _RunThread(data)
+        self._thread.log.connect(self.log.appendPlainText)
+        self._thread.done.connect(self._on_done)
+        self._thread.failed.connect(self._on_failed)
+        self._thread.finished.connect(self._on_finished)
+        self._thread.start()
+        self.log.appendPlainText("[%s] 开始生成预设计 SW%d～SW%d"
+                                 % (datetime.now().strftime("%H:%M:%S"),
+                                    d["FirstSwath"], d["LastSwath"]))
+        self.result.setText("正在生成预设计……")
+        self.result.setStyleSheet("color: %s; background: transparent;" % TEXT_MUTED)
+        for w in self.edits.values():
+            w.setReadOnly(True)
+        self.combo.setEnabled(False)
+        self.btn_run.setEnabled(False)
+        self.btn_stop.setEnabled(True)
+
+    def _on_done(self, result):
+        tail = ("（已在 SW%d 停下）" % result["stopped_at"]) if result["stopped_at"] else ""
+        self.result.setText("完成%s：SW%d～SW%d 共 %d 个 swath，炮点 %s、XPS %s 行、"
+                            "接收点文件 %s 行。\n%s"
+                            % (tail, result["FirstSwath"], result["LastSwath"],
+                               result["Swaths"], format(result["shots"], ","),
+                               format(result["xps_lines"], ","),
+                               format(result["rec_lines"], ","), result["output_dir"]))
+        self.result.setStyleSheet("color: %s; background: transparent;" % TEXT_OK)
+        self._update_state()
+
+    def _on_failed(self, msg):
+        self.result.setText("生成预设计失败：%s" % msg)
+        self.result.setStyleSheet("color: %s; background: transparent;" % TEXT_WARN)
+        self.log.appendPlainText("失败：%s" % msg)
+        self._update_state()
+
+    def _on_finished(self):
+        self._thread = None
+        for w in list(self.edits.values()):
+            w.setReadOnly(False)
+        self.combo.setEnabled(True)
+        self.btn_run.setEnabled(True)
+        self.btn_stop.setEnabled(False)
+
+    def _on_stop(self):
+        # 线程刚好在跑的时候点「停止」，别在这里炸
+        if self._thread is not None:
+            self._thread.cancelled.set()
+
+    def _update_state(self):
+        busy = self._thread is not None and self._thread.isRunning()
+        self.btn_run.setEnabled(not busy)
+        self.btn_stop.setEnabled(busy)
+
+    def shutdown(self):
+        """页面被销毁前调用：让后台线程停下来，别在写文件写到一半时退出。"""
+        t = self._thread
+        if t is not None:
+            t.cancelled.set()
+            t.wait(3000)
 
     def _pick_dir(self, edit):
         start = os.path.dirname(edit.text().strip()) or os.getcwd()

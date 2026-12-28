@@ -22,6 +22,7 @@ s90/
   core/                  纯算法层（无 Qt 依赖，可独立调用）
     sps_utils.py         VB 语义模拟（vb_val / vb_str / clng）、SPS 格式常量、SpsWriter / read_lines
     preplan.py           核心算法 run_preplan：逐 swath 分类、生成关系文件、震源分块、统计
+    designsps.py         理论设计 derive() / run_design()：按观测系统几何出预设计 SPS/XPS/RPS
   data/                  数据与持久化
     project_manager.py   项目（projects/<名>/project.json）创建/加载/列表、参数文件解析/写出
     recdb.py             Rec SPS 库（项目文件夹下 recsps.db，sqlite）：存每次给仪器的 SPS 炮点坐标
@@ -65,7 +66,7 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
 - **配置目录**：Windows `%APPDATA%\Shooting preplan support\`，macOS
   `~/Library/Application Support/Shooting preplan support/`，Linux `~/.config/Shooting preplan support/`；
   `projects/` 放项目，`last_project.txt` 记录上次打开的项目（启动自动恢复）。
-- **DesignSPS 页**（理论 / 预设计，**尚未实现**；移植自根目录 `Theo SPS Deisgn.vb` 的
+- **DesignSPS 页**（理论 / 预设计；移植自根目录 `Theo SPS Deisgn.vb` 的
   `Button1_Click`）：不读实测数据，纯按观测系统几何算出「应该怎么放炮」，产出
   `run_preplan` 要吃的预设计文件——它是 RecSPS 页的上游。
 
@@ -144,31 +145,33 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
     偏移（350/425/460/62.5/1300），且 `:403` 的 `90` 与 `:437` 的 `900` 不一致；要用再补。
 
   **④ 代码怎么分**
-  - `s90/core/designsps.py`（纯标准库、无 Qt）：`derive(params)` 只算不写文件，返回号增量、
-    四个范围、swath 数、预计炮点数与行数/体积；`run_design(params, out_dir, emit)` 内部
-    先调 `derive`。拆成两个函数是为了「试算」按钮零重复代码。
-  - `s90/ui/ui_desigsps.py` → `DesignSpsPage`：**已建**。只有卡片表单 + 「保存参数」
-    （写进 `project.data["designsps"]`，照 `RecSpsPage` 存 `recsps` 的写法）+ 间距换算提示；
-    没有 `QThread` / 进度条 / 日志区 / 统计卡片——那些等 `designsps.py` 落地再加，
-    别先造空壳按钮。接线也做了：`main.py::_page_for()` 返回真页面、`ui_home.py` 的
+  - `s90/core/designsps.py`（纯标准库、无 Qt）：**已建**。`derive(params)` 只算不写文件，
+    返回号增量、四个范围、swath 数、预计炮点数 / 接收点数与警告；`run_design(params,
+    out_dir, emit, cancel)` 内部先调 `derive` 再逐 swath 写文件。拆成两个函数是为了
+    「跑之前先亮规模」那个确认框零重复代码。
+  - `s90/ui/ui_desigsps.py` → `DesignSpsPage`：**已建**。卡片表单 + 间距换算提示 +
+    「生成预设计」（primary）/「停止」两个按钮 + 运行结果卡片 + 日志区。**没有**单独的
+    「保存参数」按钮——跑的时候顺手把表单写进 `project.data["designsps"]`（照
+    `RecSpsPage` 存 `recsps` 的写法），下次打开还在。接线也做了：`main.py::_page_for()`
+    返回真页面并留 `design_page` 引用（关窗口时 `shutdown()` 等后台线程停）、`ui_home.py` 的
     `PAGES` 描述改掉、`DesignSPS` 加进 `NO_PARAM`（它自己收一整套参数，不读项目参数文件）。
     字段表是数据驱动的（`GROUPS`），换算逻辑 `increce_line()` 是纯函数，
     自检 `tests/test_desigsps.py` 不启 Qt 就能跑。
     排版：两列、标签在输入框**上面**（放左边会把输入框挤窄），只有保存目录占整行；
     格子容器必须 `QSizePolicy.Expanding`——`QComboBox` 横向不拉伸，不设的话 grid
     会把左列压窄、右列吃掉剩余空间（带下拉框那张最明显）。
-  - XPS 那 10 行固定列宽的拼装（VB 里有 5 处几乎一样的拷贝）与 `preplan.py:477-486` 的
-    `x_line` **逐字符相同**，抽成 `sps_utils.py` 里的一个小函数两边共用——这是约定 1
-    （逐字符一致）该做的。
+  - XPS 那 10 行固定列宽的拼装（VB 里有 5 处几乎一样的拷贝）与 `preplan.py` 里的那份
+    **逐字符相同**，已抽成 `sps_utils.py` 的 `x_line()` 两边共用——这是约定 1
+    （逐字符一致）该做的。`clng()` 也搬进了 `sps_utils.py`（`preplan.py` 改成 import）。
 
   **⑤ 交互要点**
-  - **「试算」不写文件**，把推导结果亮出来：接收线范围、炮点范围、swath 数、预计炮点数 /
-    XPS 行数 / 体积。按 NIBANB5 粗算全工区是上亿行、十几 GB——**必须分批**，这个按钮
-    就是防止手滑把整个工区一次性跑下去。
+  - 没有单独的「试算」按钮：「生成预设计」跑之前弹一个确认框，把 swath 范围与个数、
+    预计炮点数 / 接收点数、以及「目录里已有 N 个 .sps，会被覆盖」一起亮出来（目录里
+    已有 `<swath>.sps` 就覆盖，VB 是 `FileOpen` Output）。按 NIBANB5 粗算全工区是上亿行、
+    十几 GB——**必须分批**，这个框就是防止手滑把整个工区一次性跑下去。
   - 间距框下面实时显示换算出的号增量（用户填米、代码用号增量，这是最容易错的一步）。
-  - 目录里已有 `<swath>.sps` 就覆盖（VB 是 `FileOpen` Output），但跑之前提示
-    「将覆盖 N 个已有文件」。
-  - 逐 swath 检查一个中断标志位，能停下来。
+  - `QThread` 后台跑（照 `ui_recsps.py` 的 `_RunThread` 写法），「停止」按钮置一个
+    `threading.Event`，`run_design` 逐 swath 查一次；跑的时候输入框置只读。
 
   **⑥ 校验（跑之前挡掉）**
   四个间距 > 0 且是 12.5 的整数倍（否则警告「会按 `clng` 四舍五入到 N」）；`Spread` 建议取
@@ -200,11 +203,16 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
   - **`Fix` 朝零取整，不是朝下**：`:164-231` 那 4 段靠 `±Rlineincrece` 补偿负方向才
     等价于 `floor`/`ceil`。照抄时别把 VB 的 `Fix` 翻成 Python 的 `int()`（那也是朝零），
     要用 `math.floor`/`math.ceil` 并保留那个补偿项。
+  - **只有 WAS-1 有 `If Rpointincrece = 1` 的分支**：`:981`/`:1013`/`:1041`/`:1070`
+    四处算 `xpslrp` 时，接收点距 = 1 号（12.5m）就不 `-1`；WAS-1.5 那 5 处**没有**这个
+    分支。照抄了。
   - **参数缺 key 静默留 0**（`:62-140` 一整串 `If` 没有 else）：Python 版反过来——
     缺 key 就报错，别拿 0 去算坐标。
 
 - **RecSPS 页**（`ui_recsps.py`）：
-  - 输入：实测 SPS / RPS 路径、起止 swath、震源分块数（保存在 `project.json` 的 `recsps` 字段）。
+  - 输入：实测 SPS / RPS 路径、起止 swath、震源分块数、观测系统（`combo_geo`，选项跟
+    DesignSPS 共用 `ui_desigsps.GEOMETRIES`，⚠ **还没接进 `run_preplan`**——
+    它现在固定按三排炮算）。都保存在 `project.json` 的 `recsps` 字段。
     分块数传给 `run_preplan(..., vib_blocks=N)`：Low/Mid/High 各按东坐标均分成 N 块
     （N=1 就是不分块）。
   - **检查 SPS**（`s90/core/sps_check.py`，移植自原版 `Button2_Click`）：只要选了实测
@@ -229,7 +237,7 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
   滚轮以光标为中心缩放、左键拖动平移、**右键**拖动框选放大。视图框铺满整幅画面（东西撑满宽、
   南北撑满高，各自算比例，会拉伸变形）。点按格子分桶（`CELLS`），缩放/平移只翻框内的格子；
   视图盖住全部点时跳过挑点、直接画原始分组。
-- DailySPS 目前是占位页（`PlaceholderPage`）；DesignSPS 见上面那一大段，还没实现。
+- DailySPS 目前是占位页（`PlaceholderPage`）；DesignSPS 见上面那一大段。
 
 ## 关键约定（改动时务必保持）
 
@@ -257,9 +265,10 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
 - ⚠ 参数样例 `docs/sample_parameter_NIBANB5.txt` 中的 `Path` 旧写法 `Z:\03_SPS design\012 ...`
   少了/多个前导 0，实际为 `Z:\03_SPS design\12 NIBAN-JAWB Block5\SPS`。
 - ⏳ 尚未与 VB 原程序逐字节对比（真实数据全为正点，offset/infill 分支未被真实数据触发过）。
-- ⏳ DesignSPS：界面已建（`ui_desigsps.py` 的 24 个框 + 保存 + 间距换算提示，自检
-  `tests/test_desigsps.py`），**算法还没写**——`s90/core/designsps.py` 的 `derive()` /
-  `run_design()` 待做，做完再接「试算」「生成预设计」两个按钮。⑦ 里剩下第 3、4 条没定。
+- ✅ DesignSPS：界面 + 算法都做了（`designsps.py` 的 `derive()` / `run_design()`，
+  `ui_desigsps.py` 的 24 个框 + 「生成预设计」/「停止」，自检 `tests/test_desigsps.py`
+  共 42 项全过）。⚠ **还没跟 VB 的输出对过**——没有现成预设计目录可比（⑦ 第 4 条），
+  只能用公式反推，对不对得上诉诸人工核对。SCR 绘图脚本没做。⑦ 里剩下第 3、4 条没定。
   DailySPS 还没设计。
 - ⏳ Rec SPS 库已跑通（自检 `tests/test_recdb.py`），但还没用真实 SPS 试过。速度：50 万点
   全图约 1.1s，放大后重画约 7ms——慢的只有「全图」和范围选得很宽的时候。

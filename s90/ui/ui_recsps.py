@@ -20,11 +20,13 @@ from PySide6.QtCore import Qt, QEvent, QThread, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-    QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
+    QComboBox, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox,
+    QVBoxLayout, QWidget,
 )
 
 from s90.core.preplan import run_preplan
 from s90.core.sps_check import CHECK_ITEMS, check_sps
+from s90.ui.ui_desigsps import DEFAULT_GEOMETRY, GEOMETRIES
 from s90.ui.ui_style import (CARD_BORDER, FONT_MONO, R_CTRL, SURFACE, TEXT,
                              TEXT_BAD, TEXT_MUTED, TEXT_OK, card, muted_label)
 
@@ -172,6 +174,15 @@ class RecSpsPage(QWidget):
         self.spin_vib.setMaximumWidth(180)
         self.spin_vib.setToolTip("Low/Mid/High 各按东坐标均分成几块（run_preplan 的 vib_blocks）")
         row.addWidget(self.spin_vib)
+        row.addWidget(QLabel("观测系统"))
+        # 跟 DesignSPS 页共用同一份选项，别在这里另写一套名字
+        self.combo_geo = QComboBox()
+        self.combo_geo.addItems(GEOMETRIES)
+        self.combo_geo.setCurrentIndex(GEOMETRIES.index(DEFAULT_GEOMETRY))
+        self.combo_geo.setMaximumWidth(180)
+        self.combo_geo.setToolTip("单边滚（L/H 两排炮）/ 双边滚（L/M/H 三排炮）。"
+                                  "还没接进 run_preplan——它现在固定按三排算")
+        row.addWidget(self.combo_geo)
         row.addStretch(1)
         cl.addLayout(row)
 
@@ -285,6 +296,8 @@ class RecSpsPage(QWidget):
         self.edit_first.setText(str(saved.get("first_swath", "")))
         self.edit_last.setText(str(saved.get("last_swath", "")))
         self.spin_vib.setValue(int(saved.get("vib_blocks", 1) or 1))
+        if saved.get("geometry") in GEOMETRIES:
+            self.combo_geo.setCurrentIndex(GEOMETRIES.index(saved["geometry"]))
         self._update_paths()
 
     def _save_to_project(self, first, last):
@@ -294,6 +307,7 @@ class RecSpsPage(QWidget):
             "first_swath": first,
             "last_swath": last,
             "vib_blocks": self.spin_vib.value(),
+            "geometry": self.combo_geo.currentText(),
         }
         try:
             self.project.save()
@@ -513,6 +527,7 @@ class RecSpsPage(QWidget):
         for w in (self.edit_sps, self.edit_rps, self.edit_first, self.edit_last):
             w.setReadOnly(block)
         self.spin_vib.setEnabled(not block)
+        self.combo_geo.setEnabled(not block)
 
     # ------------------------------------------------------------------ 步骤 3：修改 XPS
     def _on_modify_xps(self):
