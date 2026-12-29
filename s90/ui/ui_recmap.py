@@ -74,19 +74,39 @@ def fit_view(*groups):
     return (x0, x1 if x1 > x0 else x0 + 1, y0, y1 if y1 > y0 else y0 + 1)
 
 
-def render_image(groups, view, w=W, h=H):
-    """把几组点画到 w×h 位图。groups 是 [(颜色, (东, 北) 列表), ...]，后画的压在先画的上面。"""
+def render_image(groups, view, w=W, h=H, size=1):
+    """把几组点画到 w×h 位图。groups 是 [(颜色, (东, 北) 列表), ...]，后画的压在先画的上面。
+
+    size 是每个点画成多大的方块（像素，默认 1）。
+    """
     img = QImage(w, h, QImage.Format_RGB32)
     img.fill(_BG)
     sx, sy = _geom(view, w, h)
     x0, x1, y0, y1 = view
     buf = img.bits()
+    size = max(1, int(size))
+    if size == 1:                  # 单像素的快速路径（全图几十万点时最常用）
+        for color, group in groups:
+            raw = _rgba(color)
+            for x, y in group:
+                if x0 <= x <= x1 and y0 <= y <= y1:
+                    i = (int((y1 - y) * sy) * w + int((x - x0) * sx)) * 4
+                    buf[i:i + 4] = raw
+        return img
+    off = (size - 1) // 2          # 方块以点为中心
     for color, group in groups:
-        raw = _rgba(color)
+        raw = _rgba(color) * size
         for x, y in group:
             if x0 <= x <= x1 and y0 <= y <= y1:
-                i = (int((y1 - y) * sy) * w + int((x - x0) * sx)) * 4
-                buf[i:i + 4] = raw
+                px = int((x - x0) * sx) - off
+                py = int((y1 - y) * sy) - off
+                xl, xr = max(px, 0), min(px + size, w)      # 贴边的方块裁到画面内
+                if xl >= xr:
+                    continue
+                seg = raw[(xl - px) * 4:(xr - px) * 4]
+                for yy in range(max(py, 0), min(py + size, h)):
+                    i = (yy * w + xl) * 4
+                    buf[i:i + len(seg)] = seg
     return img
 
 
@@ -102,6 +122,7 @@ class RecMapView(QWidget):
         self._nx = self._ny = 1
         self._box = None               # 全部点的包围框，_index() 里填
         self.view = (0.0, 1.0, 0.0, 1.0)
+        self.point_size = 1
         self._pix = QPixmap()
         self._band_rect = None        # 框选中的矩形（控件坐标）
         self._pan = QPoint(0, 0)      # 平移中累计的像素位移，松手时才重画
@@ -136,6 +157,11 @@ class RecMapView(QWidget):
         self.view = fit_view(*[g for _, g in self.groups])
         self._render()
 
+    def set_point_size(self, size):
+        """点画成多大的方块（像素）；放大后嫌点小就调大。"""
+        self.point_size = max(1, int(size))
+        self._render()
+
     def _visible(self):
         """框内的点按颜色分好组，只翻框覆盖到的格子。"""
         x0, x1, y0, y1 = self.view
@@ -157,7 +183,7 @@ class RecMapView(QWidget):
         x0, x1, y0, y1 = self.view
         bx0, bx1, by0, by1 = self._box or (x0, x1, y0, y1)
         groups = self.groups if (x0 <= bx0 and x1 >= bx1 and y0 <= by0 and y1 >= by1) else self._visible()
-        self._pix = QPixmap.fromImage(render_image(groups, self.view, w, h))
+        self._pix = QPixmap.fromImage(render_image(groups, self.view, w, h, self.point_size))
         self.update()
 
     def resizeEvent(self, _):
@@ -247,8 +273,11 @@ class RecLibPage(QWidget):
         self.spin_to = QSpinBox()
         row.addWidget(self.spin_to)
         row.addWidget(QLabel("次入库"))
-        self.spin_from.valueChanged.connect(self._redraw)
-        self.spin_to.valueChanged.connect(self._redraw)
+        self.btn_draw = QPushButton("画图")
+        self.btn_draw.setObjectName("primary")
+        self.btn_draw.setToolTip("改完范围点这里才重画")
+        self.btn_draw.clicked.connect(self._redraw)
+        row.addWidget(self.btn_draw)
         row.addStretch(1)
         b = QPushButton("删除这次")
         b.setObjectName("danger")
@@ -264,6 +293,14 @@ class RecLibPage(QWidget):
         b = QPushButton("全图")
         b.clicked.connect(lambda: self.map.reset_view())
         row.addWidget(b)
+        row.addSpacing(12)
+        row.addWidget(QLabel("点大小"))
+        self.spin_size = QSpinBox()
+        self.spin_size.setRange(1, 20)
+        self.spin_size.setSuffix(" px")
+        self.spin_size.setToolTip("每个点画成多大的方块；放大后点太小就调大")
+        self.spin_size.valueChanged.connect(self.map.set_point_size)
+        row.addWidget(self.spin_size)
         row.addStretch(1)
         bl.addLayout(row)
 
@@ -276,7 +313,7 @@ class RecLibPage(QWidget):
         self._refresh()
 
     def _refresh(self):
-        """库里多了或少了一次入库时重画：清单重建、范围跟到最新一次。"""
+        """库里多了或少了一次入库：重建清单、范围跟到最新一次，但不自动画——等点「画图」。"""
         rows = recdb.imports(self.project)
         self.list.clear()
         for i, (imp, path, at, cnt) in enumerate(rows, 1):
@@ -285,16 +322,31 @@ class RecLibPage(QWidget):
         self.spin_to.setRange(1, max(1, len(rows)))
         self.spin_to.setValue(max(1, len(rows)))
         self.spin_from.setValue(min(self.spin_from.value(), self.spin_to.value()))
-        self._redraw()
+        self._clear(rows)
+
+    def _clear(self, rows):
+        """没点「画图」之前的状态：点图清空，只提示库里有多少次入库。"""
+        if not rows:
+            self.lbl_db.setText("库是空的（%s）：点「入 SPS 到库」把每次给仪器的 SPS 存进来。"
+                                % recdb.db_path(self.project))
+        else:
+            self.lbl_db.setText("已入库 %d 次、共 %d 个炮点。选好第几次到第几次，再点「画图」。"
+                                % (len(rows), sum(r[3] for r in rows)))
+        self.lbl_db.setStyleSheet("color: %s; background: transparent;" % TEXT_MUTED)
+        self.lbl_split.setText("")
+        self.map.set_points([], [], [])
 
     def _redraw(self):
-        """按「画从第几次到第几次」把选中的入库画出来。valueChanged 会带参数，所以这里不收。"""
+        """点「画图」时按「画从第几次到第几次」把选中的入库画出来。"""
         rows = recdb.imports(self.project)
         n = len(rows)
         shown = rows[self.spin_from.value() - 1:self.spin_to.value()]
         if not rows:
-            self.lbl_db.setText("库是空的（%s）：点「入 SPS 到库」把每次给仪器的 SPS 存进来。"
-                                % recdb.db_path(self.project))
+            self._clear(rows)
+            return
+        if not shown:               # 「从第 N 次」>「到第 M 次」：范围反了，别让 shown[-1] 炸
+            self.lbl_db.setText("范围不对：从第 %d 次到第 %d 次（库里共 %d 次）"
+                                % (self.spin_from.value(), self.spin_to.value(), n))
             self.lbl_db.setStyleSheet("color: %s; background: transparent;" % TEXT_MUTED)
             self.lbl_split.setText("")
             self.map.set_points([], [], [])

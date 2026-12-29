@@ -14,7 +14,8 @@ from PySide6.QtWidgets import QApplication
 
 from s90.data import recdb
 from s90.data.project_manager import Project
-from s90.ui.ui_recmap import _BAD, _BG, _OK, _OLD, RecMapView, fit_view, render_image, split
+from s90.ui.ui_recmap import (_BAD, _BG, _OK, _OLD, RecLibPage, RecMapView, fit_view,
+                               render_image, split)
 from tests.test_sps_check import sps_line
 
 # (炮线号, 炮点号, 东坐标, 北坐标)
@@ -61,6 +62,42 @@ class RecdbTest(unittest.TestCase):
             recdb.add_sps(self.project, empty)
 
 
+class RecLibPageTest(unittest.TestCase):
+    def setUp(self):
+        self.app = QApplication.instance() or QApplication([])
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.project = Project(self.tmp.name, {"name": "t"})
+        for name, pts in (("a.sps", NORTH), ("b.sps", SOUTH)):
+            path = os.path.join(self.tmp.name, name)
+            with open(path, "w", encoding="latin-1", newline="") as f:
+                f.write("".join(sps_line(sl, sp, x, y) + "\r\n" for sl, sp, x, y in pts))
+            recdb.add_sps(self.project, path)
+        self.page = RecLibPage(self.project)
+
+    def test_inverted_range_does_not_crash(self):
+        # 「从第 2 次」>「到第 1 次」：以前 shown[-1] 直接 IndexError
+        self.page.spin_from.setValue(2)
+        self.page.spin_to.setValue(1)
+        self.page.btn_draw.click()
+        self.assertIn("范围不对", self.page.lbl_db.text())
+
+    def test_normal_range_draws(self):
+        self.page.spin_from.setValue(1)
+        self.page.spin_to.setValue(2)
+        self.page.btn_draw.click()
+        self.assertIn("最新一次", self.page.lbl_db.text())
+
+    def test_range_change_does_not_draw_until_click(self):
+        # 进页不自动画；改范围也不画，点「画图」才画
+        self.assertIn("再点「画图」", self.page.lbl_db.text())
+        self.page.spin_from.setValue(1)
+        self.page.spin_to.setValue(1)
+        self.assertIn("再点「画图」", self.page.lbl_db.text())
+        self.page.btn_draw.click()
+        self.assertIn("最新一次", self.page.lbl_db.text())
+
+
 class MapViewTest(unittest.TestCase):
     def setUp(self):
         self.app = QApplication.instance() or QApplication([])
@@ -74,6 +111,13 @@ class MapViewTest(unittest.TestCase):
         self.assertEqual(sum(len(g) for _, g in self.map._visible()), 100)
         self.map.view = (0, 30, 0, 30)
         self.assertEqual(sum(len(g) for _, g in self.map._visible()), 16)
+
+    def test_point_size_redraws(self):
+        self.map.set_points([(0.0, 0.0)], [], [])
+        self.map.set_point_size(5)
+        self.assertEqual(self.map.point_size, 5)
+        self.map.set_point_size(0)                 # 小于 1 按 1 算
+        self.assertEqual(self.map.point_size, 1)
 
 
 class MapTest(unittest.TestCase):
@@ -94,6 +138,15 @@ class MapTest(unittest.TestCase):
         self.assertEqual(img.pixel(0, 0), qRgb(0x60, 0xa5, 0xfa))    # 这次的蓝点（北在上）
         self.assertEqual(img.pixel(10, 10), qRgb(0xf8, 0x71, 0x71))  # 对不上的红点
         self.assertEqual(img.pixel(5, 5), _BG)    # 空白处是底色
+
+    def test_point_size(self):
+        # size=3：点画成以它为中心的 3×3 方块，贴边的裁到画面内
+        img = render_image([(_OLD, [(0, 10)])], (0, 10, 0, 10), 11, 11, size=3)
+        y = qRgb(0xfa, 0xc1, 0x1b)
+        for dy in (0, 1):
+            for dx in (0, 1):
+                self.assertEqual(img.pixel(dx, dy), y)
+        self.assertEqual(img.pixel(2, 2), _BG)
 
     def test_view_fills_frame(self):
         # 东西很长、南北很窄的框也要铺满整幅：东西南北各算各的比例，不居中留白
