@@ -316,7 +316,6 @@ def run_design(params, out_dir=None, emit=None, cancel=None):
     prefix = d["prefix"] = d["prefix"] or "preplan"
     emit = emit or (lambda _line: None)
 
-    geo = d["geometry"]
     ri, rpi, sli, spi = d["Rlineincrece"], d["Rpointincrece"], d["Slineincrece"], d["Spointincrece"]
     m_rl, m_rp, m_sl, m_sp = (d["meters"]["RLInterval"], d["meters"]["RPInterval"],
                               d["meters"]["SLInterval"], d["meters"]["SPInterval"])
@@ -343,21 +342,21 @@ def run_design(params, out_dir=None, emit=None, cancel=None):
                for rl in range(frl_all, lrl_all + 1, ri)}
 
     # ---- 炮点：坐标 + XPS 两端的接收点号 ----------------------------------------
-    slack = d["Channel"] / 2 * rpi
+    # 照 preplan.py 里 infill 炮点的 X 记录：xpsfrp/xpslrp 由 sp 展开半个总道数，
+    # Rpointincrece == 1 时右端不 -1，再夹到 [FirstRpoint, LastRpoint]。
+    channel = d["Channel"]
     sp_col = {}
     for sp in range(fsp, lsp + 1, spi):
         sx = (sp - Opoint) * m_sp / spi + Ox
-        a = clng(sp - slack + 1)
-        if geo == GEOMETRY_WAS15:
-            # WAS-1.5：右端固定 -1，没有 Rpointincrece==1 的特例
-            b = clng(sp + slack - 1)
-        elif geo == GEOMETRY_WAS1:
-            # WAS-1.0：Rpointincrece == 1 时右端不 -1（Theo SPS Deisgn.vb:981/1013/1041/1070）
-            b = clng(sp + slack) if rpi == 1 else clng(sp + slack - 1)
-        a = a if a > frp else frp
-        b = b if b < lrp else lrp
-        # nper = /Rpointincrece+1；half = 写死 /2 的那一档（只有 WAS-1.5 的大滚进段用）
-        sp_col[sp] = (fmt1(sx), fmt2(sx), clng((b - a) / rpi + 1), clng((b - a) / 2 + 1), a, b)
+        xpsfrp = sp - (channel / 2) * rpi + 1
+        xpslrp = sp + (channel / 2) * rpi - 1
+        if rpi == 1:
+            xpslrp = sp + (channel / 2) * rpi
+        if xpsfrp < frp:
+            xpsfrp = frp
+        if xpslrp > lrp:
+            xpslrp = lrp
+        sp_col[sp] = (fmt1(sx), fmt2(sx), xpsfrp, xpslrp)
     n_sp = len(sp_col)
     emit("炮点 %d 个（%d～%d）、接收点 %d 个/线 × %d 条线、%d 个 swath"
          % (n_sp, fsp, lsp, len(rp_grid), (lrl_all - frl_all) // ri + 1,
@@ -397,26 +396,22 @@ def run_design(params, out_dir=None, emit=None, cancel=None):
                     sy1 = fmt1((sl - Oline) * m_sl / sli + Oy)
                     sy2 = fmt2((sl - Oline) * m_sl / sli + Oy)
                     for sp in sp_col:
-                        sx1, sx2, nper, half, a, b = sp_col[sp]
+                        sx1, sx2, xpsfrp, xpslrp = sp_col[sp]
                         f_src.line("%d,%d,%d,%s,%s,%d" % (sl, sp, v, sx2, sy2, swath))
                         f_sps.line("S  %d.00  %d.00  1V%d%s%s %s%s"
                                    % (sl, sp, v, PAD21, sx1, sy1, PAD15))
                         shots += 1
-                        if geo == GEOMETRY_WAS15:
-                            # WAS-1.5（Theo SPS Deisgn.vb:611-641 等 5 段）：
-                            # 只有大滚进段道号写死 /2（:636），其余段是 /Rpointincrece+1
-                            n = half if swath < first_swath + spread / 2 else nper
-                            for x in range(1, nwin + 1):
-                                f_xps.line(x_line(sl, sp, (x - 1) * n + 1, x * n,
-                                                  w0 + (x - 1) * ri, a, b))
-                                xps_lines += 1
-                        elif geo == GEOMETRY_WAS1:
-                            # WAS-1.0（Theo SPS Deisgn.vb:960-1094 三段）：
-                            # 全段都是 /Rpointincrece+1，没有 /2 那一档
-                            for x in range(1, nwin + 1):
-                                f_xps.line(x_line(sl, sp, (x - 1) * nper + 1, x * nper,
-                                                  w0 + (x - 1) * ri, a, b))
-                                xps_lines += 1
+                        # X 记录：和 preplan.py 的 infill 炮点同一套逐线算法，
+                        # 道号沿接收线一条条递推（下一条的 fchannel = 上一条的 lchannel + 1）
+                        fchannel = 1
+                        for x in range(1, nwin + 1):
+                            lchannel = fchannel + ((xpslrp - xpsfrp) / 2)
+                            if rpi == 1:
+                                lchannel = fchannel + (xpslrp - xpsfrp)
+                            f_xps.line(x_line(sl, sp, fchannel, lchannel,
+                                              w0 + (x - 1) * ri, xpsfrp, xpslrp))
+                            fchannel = lchannel + 1
+                            xps_lines += 1
         emit("SW%d：炮点 %d、XPS %d 行、RPS %d 行" % (swath, n_shot, n_shot * nwin,
                                                      nwin * len(rp_grid)))
 

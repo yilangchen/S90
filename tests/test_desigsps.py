@@ -167,6 +167,19 @@ class RunTest(unittest.TestCase):
         self.assertEqual(r["stopped_at"], 12)      # SW10、SW11 写完，SW12 停
 
 
+class XpsInfillTest(unittest.TestCase):
+    """XPS 道号和 preplan 的 infill 逐线算法一致：lchannel = fchannel + (xpslrp - xpsfrp) / 2。"""
+
+    def test_rpi4_channel_recurrence(self):
+        # RPointincrece = 4：xpsfrp 993、xpslrp 1007，每条线 15 个点 → 1..8, 9..16
+        d = tempfile.mkdtemp()
+        r = run_design(_params(out_dir=d, RPInterval=50))
+        with open(os.path.join(r["sps_dir"], "10.xps"), newline="") as f:
+            lines = f.read().split("\r\n")
+        self.assertEqual((lines[0][37:43].strip(), lines[0][43:48].strip()), ("1", "8"))
+        self.assertEqual((lines[1][37:43].strip(), lines[1][43:48].strip()), ("9", "16"))
+
+
 class XLineTest(unittest.TestCase):
     """preplan.py 与 designsps.py 共用这一份，逐字符不能变。"""
 

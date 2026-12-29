@@ -244,16 +244,17 @@ Lastswath   = Firstswath + (LastRline - FirstRline) / Rlineincrece + 1
 
 ### 设计侧的 XPS 道号
 
-`:623-641`，5 处几乎一样的拷贝。每个炮点在排列窗内逐条接收线展开：
+和 `preplan.py` 里 infill 炮点的 X 记录同一套逐线算法（`designsps.py` 的做法；
+原 VB `:623-641` 等 13 处是同一套的拷贝，差别只在 `/ Rpointincrece` 与 `/2` 那档）：
 
 ```
 xpsfrp = sp - Totalchannel/2 × Rpointincrece + 1
 xpslrp = sp + Totalchannel/2 × Rpointincrece - 1     （Rpointincrece==1 时右端不 -1）
 两端裁到 [FirstRpoint, LastRpoint]
 
-nper     = (xpslrp - xpsfrp) / Rpointincrece + 1     每条线的接收点数
-fchannel = (x-1) × nper + 1                          x = 1..(lrl-frl)/Rlineincrece+1
-lchannel = x × nper                                  道号跨接收线连编
+x = 1..(lrl-frl)/Rlineincrece+1                      每条接收线一行
+fchannel = 1（第一条线）；之后 = 上一条的 lchannel + 1  道号跨接收线连编
+lchannel = fchannel + (xpslrp - xpsfrp) / 2          （Rpointincrece==1 时 + (xpslrp - xpsfrp)）
 ```
 
 行格式与 `preplan.py:477-486` 的 `x_line` **逐字符相同**（`"X"` + 16 空格 + 10/10/6/5 +
