@@ -68,6 +68,8 @@ def points(project, imps=None):
     try:
         if imps is None:
             return con.execute("SELECT imp, x, y FROM shot ORDER BY imp").fetchall()
+        if not imps:
+            return []
         return con.execute("SELECT imp, x, y FROM shot WHERE imp IN (%s) ORDER BY imp"
                            % ",".join("?" * len(imps)), imps).fetchall()
     finally:

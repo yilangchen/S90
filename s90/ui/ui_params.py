@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 from s90.config.param_schema import DEFAULTS, GROUPS, validate_params
 from s90.data.project_manager import default_share_dir, param_file_ext, parse_parameter_file, write_parameter_file
 from s90.ui.ui_style import (CARD_BORDER, SURFACE_ALT, TEXT_BAD, TEXT_OK,
-                             TEXT_WARN, card, muted_label)
+                             TEXT_WARN, card, card_title, muted_label)
 
 FORMAT_LABELS = [("comma", "逗号分隔（Key,Value）"), ("colon", "冒号分隔（Key: Value）")]
 
@@ -45,7 +45,7 @@ class ParameterPage(QWidget):
         # 标题行
         header = QWidget()
         hl = QHBoxLayout(header)
-        hl.setContentsMargins(28, 18, 28, 10)
+        hl.setContentsMargins(24, 16, 24, 8)
         back = QPushButton("← 返回")
         back.clicked.connect(self._on_back)
         hl.addWidget(back)
@@ -61,17 +61,19 @@ class ParameterPage(QWidget):
         # 滚动区
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        # 两列表单只需要纵向滚动；竖滚动条出现时别把右列挤出去
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         body = QWidget()
         bl = QVBoxLayout(body)
-        bl.setContentsMargins(28, 8, 28, 20)
+        bl.setContentsMargins(24, 8, 24, 24)
         bl.setSpacing(14)
 
         # ---- 参数文件来源卡片
         src_card = card()
         sl = QVBoxLayout(src_card)
-        sl.setContentsMargins(18, 14, 18, 14)
+        sl.setContentsMargins(16, 16, 16, 16)
         sl.setSpacing(10)
-        sl.addWidget(QLabel("参数文件"))
+        sl.addWidget(card_title("参数文件"))
         row = QHBoxLayout()
         self.edit_file = QLineEdit()
         self.edit_file.setPlaceholderText("参数文件保存位置（.txt / .ini）")
@@ -102,9 +104,9 @@ class ParameterPage(QWidget):
         for group_title, items in GROUPS:
             box = card()
             gl = QVBoxLayout(box)
-            gl.setContentsMargins(18, 14, 18, 14)
+            gl.setContentsMargins(16, 16, 16, 16)
             gl.setSpacing(10)
-            gl.addWidget(QLabel(group_title))
+            gl.addWidget(card_title(group_title))
             # 两列排、标签在输入框上面（放左边会把输入框挤窄）；kind == "path" 的
             # 单独占一行，保留「选择目录…」按钮。
             paths = [it for it in items if it[2] == "path"]
@@ -164,9 +166,12 @@ class ParameterPage(QWidget):
 
         # ---- 底部按钮栏
         footer = QWidget()
-        footer.setStyleSheet(f"QWidget {{ background: {SURFACE_ALT}; border-top: 1px solid {CARD_BORDER}; }}")
+        footer.setObjectName("paramsFooter")
+        # 用 #paramsFooter 限定：写成 QWidget { ... } 会把里面的主按钮也盖成灰底
+        footer.setStyleSheet(
+            f"QWidget#paramsFooter {{ background: {SURFACE_ALT}; border-top: 1px solid {CARD_BORDER}; }}")
         fl = QHBoxLayout(footer)
-        fl.setContentsMargins(28, 10, 28, 10)
+        fl.setContentsMargins(24, 12, 24, 12)
         fl.addStretch(1)
         self.btn_save = QPushButton("保存并校验")
         self.btn_save.setObjectName("primary")

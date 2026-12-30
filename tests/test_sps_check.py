@@ -113,7 +113,21 @@ class CheckSpsTest(unittest.TestCase):
         self.assertEqual(self.result["counts"]["Repeat sps list"], 2)
         self.assertEqual(self.result["counts"]["VPs out of boundary"], 1)
         self.assertEqual(self.result["counts"]["Interval less than 50m"], 0)
+        # 夹具里炮点号都是 2000 + n*8，不该有「非设计点号」
+        self.assertEqual(self.result["counts"]["Not designed Station Number"], 0)
         self.assertEqual(set(self.result["counts"]), {k for k, _ in CHECK_ITEMS})
+
+    def test_not_designed_station_uses_point_and_interval(self):
+        # 炮点号 2004 = MinSP + 4，不在 MinSP + n*SLInterval（8）上；炮线 101 是奇数，
+        # 旧代码拿炮线 % 2 判断，这里必须只报这一条
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        sps = os.path.join(tmp.name, "ND.S")
+        with open(sps, "w", encoding="latin-1", newline="") as f:
+            f.write(sps_line(101, 2004, 0, 0) + "\r\n")
+            f.write(sps_line(101, 2008, 0, 0) + "\r\n")
+        r = check_sps(sps, PARAMS)
+        self.assertEqual(r["counts"]["Not designed Station Number"], 1)
 
     def test_missing_param_is_reported(self):
         with self.assertRaises(ValueError) as ctx:

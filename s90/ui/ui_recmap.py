@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from s90.data import recdb
-from s90.ui.ui_style import BG, TEXT, TEXT_MUTED, card, muted_label
+from s90.ui.ui_style import BG, BORDER, TEXT, TEXT_MUTED, card, muted_label
 
 W, H = 1000, 700                  # 控件还没显示出来时的默认点图尺寸
 def _qrgb(hex):
@@ -234,6 +234,11 @@ class RecMapView(QWidget):
     def paintEvent(self, _):
         p = QPainter(self)
         p.drawPixmap(self._pan, self._pix)
+        if self._box is None:                  # 还没画：给句提示，别是一块白板
+            p.setPen(QColor(TEXT_MUTED))
+            p.drawText(self.rect(), Qt.AlignCenter, "选好「画从第几次到第几次」，点「画图」")
+        p.setPen(QPen(QColor(BORDER), 1))      # 点图外框，和卡片底色区分开
+        p.drawRect(self.rect().adjusted(0, 0, -1, -1))
         if self._band_rect is not None:
             p.setPen(QPen(QColor(_OK), 1, Qt.DashLine))
             # 半透明蓝，别把底下的点遮住
@@ -248,12 +253,12 @@ class RecLibPage(QWidget):
         self.project = project
         self.map = RecMapView()
         v = QVBoxLayout()
-        v.setContentsMargins(24, 20, 24, 20)
+        v.setContentsMargins(24, 24, 24, 24)
         v.setSpacing(12)
 
         box = card()
         bl = QVBoxLayout(box)
-        bl.setContentsMargins(18, 14, 18, 14)
+        bl.setContentsMargins(16, 16, 16, 16)
         bl.setSpacing(10)
         self.lbl_db = muted_label("")
         self.lbl_db.setWordWrap(True)

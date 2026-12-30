@@ -25,11 +25,6 @@ GEOMETRIES = (GEOMETRY_WAS1, GEOMETRY_WAS15)
 INTERVALS = (("RLInterval", "接收线距"), ("RPInterval", "接收点距"),
              ("SLInterval", "炮线距"), ("SPInterval", "炮点距"))
 
-# 必填。原 VB 读不到的 key 静默留 0（:62-140 一整串 If 没有 else），
-# 那会拿 0 去算坐标——Python 版反过来，缺 key 就报错。
-REQUIRED = ("Oline", "Opoint", "Ox", "Oy", "FirstSwath", "Spread", "Channel",
-            "Xmin", "Xmax", "Ymin", "Ymax")
-
 PAD15 = " " * 15
 PAD21 = " " * 21
 

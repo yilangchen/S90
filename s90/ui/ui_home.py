@@ -10,7 +10,8 @@ from PySide6.QtWidgets import (
 )
 
 from s90.data.project_manager import list_projects, projects_dir
-from s90.ui.ui_style import BG, CARD_BORDER, SURFACE_ALT, TEXT_OK, TEXT_WARN, card, muted_label
+from s90.ui.ui_style import (GLASS, GLASS_BAR, STROKE, card, card_title,
+                             muted_label)
 
 PAGES = [
     ("DesignSPS", "DesignSPS 设计炮点",
@@ -49,9 +50,9 @@ class WelcomePage(QWidget):
         # 新建项目卡片
         new_card = card()
         nl = QVBoxLayout(new_card)
-        nl.setContentsMargins(20, 18, 20, 18)
+        nl.setContentsMargins(16, 16, 16, 16)
         nl.setSpacing(10)
-        nl.addWidget(QLabel("新建项目"))
+        nl.addWidget(card_title("新建项目"))
         nl.addWidget(muted_label("输入项目名称，创建后进入参数设置。"))
         row = QHBoxLayout()
         self.edit_name = QLineEdit()
@@ -68,9 +69,9 @@ class WelcomePage(QWidget):
         # 最近项目卡片
         rec_card = card()
         rl = QVBoxLayout(rec_card)
-        rl.setContentsMargins(20, 18, 20, 18)
+        rl.setContentsMargins(16, 16, 16, 16)
         rl.setSpacing(10)
-        rl.addWidget(QLabel("最近项目"))
+        rl.addWidget(card_title("最近项目"))
         self.list_recent = QListWidget()
         self.list_recent.setMinimumHeight(180)
         self.list_recent.itemDoubleClicked.connect(self._on_open_item)
@@ -145,24 +146,17 @@ class WorkspacePage(QWidget):
         right.setContentsMargins(0, 0, 0, 0)
         right.setSpacing(0)
 
-        # ---- 顶部栏：项目名 + 参数文件名 + 按钮
+        # ---- 顶部栏：只放项目名（参数文件 / 切换项目都在左侧「参数」那组里）
         topbar = QWidget()
         topbar.setObjectName("topbar")
         topbar.setStyleSheet(
-            f"QWidget#topbar {{ background: {BG}; border-bottom: 1px solid {CARD_BORDER}; }}")
+            f"QWidget#topbar {{ background: {GLASS_BAR}; border-bottom: 1px solid {STROKE}; }}")
         tl = QHBoxLayout(topbar)
-        tl.setContentsMargins(20, 10, 20, 10)
+        tl.setContentsMargins(24, 12, 24, 12)
         self.lbl_proj = QLabel("")
         self.lbl_proj.setFont(QFont(self.lbl_proj.font().family(), 15, QFont.Bold))
         tl.addWidget(self.lbl_proj)
-        self.lbl_param = QLabel("")
-        self.lbl_param.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        tl.addSpacing(18)
-        tl.addWidget(self.lbl_param)
         tl.addStretch(1)
-        btn_switch = QPushButton("切换项目")
-        btn_switch.clicked.connect(self.switch_project_requested.emit)
-        tl.addWidget(btn_switch)
         right.addWidget(topbar)
 
         self.body = QVBoxLayout()
@@ -176,15 +170,15 @@ class WorkspacePage(QWidget):
     def _build_sidebar(self):
         side = QWidget()
         side.setObjectName("sidebar")
-        side.setFixedWidth(210)
+        side.setFixedWidth(216)
         side.setStyleSheet(
-            f"QWidget#sidebar {{ background: {SURFACE_ALT}; border-right: 1px solid {CARD_BORDER}; }}")
+            f"QWidget#sidebar {{ background: {GLASS}; border-right: 1px solid {STROKE}; }}")
         sl = QVBoxLayout(side)
         sl.setContentsMargins(12, 16, 12, 16)
         sl.setSpacing(4)
 
         brand = QLabel("SPS Tool")
-        brand.setFont(QFont(brand.font().family(), 32, QFont.Bold))
+        brand.setFont(QFont(brand.font().family(), 22, QFont.Bold))
         brand.setStyleSheet("background: transparent; padding: 4px 12px 10px 12px;")
         sl.addWidget(brand)
 
@@ -207,6 +201,12 @@ class WorkspacePage(QWidget):
         sl.addWidget(sec)
         self.nav["params"] = self._nav_button("参数设置", "params")
         sl.addWidget(self.nav["params"])
+        btn_switch = QPushButton("切换项目")
+        btn_switch.setObjectName("nav")
+        btn_switch.setCursor(Qt.PointingHandCursor)
+        btn_switch.setToolTip("回到欢迎页，选另一个项目")
+        btn_switch.clicked.connect(self.switch_project_requested.emit)
+        sl.addWidget(btn_switch)
 
         hint = muted_label("")
         hint.setContentsMargins(12, 0, 0, 0)
@@ -248,16 +248,11 @@ class WorkspacePage(QWidget):
         self.lbl_proj.setText(p.name)
         if p.param_ready():
             name = p.param_display_name()
-            text = "参数文件：%s" % name if name else "参数：已配置（内置参数）"
-            self.lbl_param.setText(text)
-            self.lbl_param.setStyleSheet(f"background: transparent; color: {TEXT_OK};")
-            self.lbl_param.setToolTip(p.param_file or "")
             self.side_hint.setText("参数：" + (name or "已配置"))
+            self.side_hint.setToolTip(p.param_file or "")
         else:
-            self.lbl_param.setText("参数：未配置 — 请点击「参数设置」")
-            self.lbl_param.setStyleSheet(f"background: transparent; color: {TEXT_WARN};")
-            self.lbl_param.setToolTip("")
             self.side_hint.setText("尚未设置参数")
+            self.side_hint.setToolTip("")
         ready = p.param_ready()
         for key, _, _ in PAGES:
             ok = ready or key in NO_PARAM
@@ -299,7 +294,7 @@ class PlaceholderPage(QWidget):
         lay.addWidget(muted_label(desc))
         box = card()
         cl = QVBoxLayout(box)
-        cl.setContentsMargins(20, 18, 20, 18)
+        cl.setContentsMargins(16, 16, 16, 16)
         cl.addWidget(muted_label("此页面尚未接入功能。这里将显示该步骤的参数输入与运行结果。"))
         lay.addWidget(box)
         lay.addStretch(1)

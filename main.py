@@ -3,7 +3,7 @@ main.py —— PySide6（Qt）主窗口
 
 整体布局（类似 codex 桌面版）：
   - 没有打开项目时：欢迎页（新建项目 / 最近项目）
-  - 打开项目后：顶部栏（项目名 + 参数文件名 + 参数设置 / 切换项目）
+  - 打开项目后：顶部栏（项目名）+ 左侧导航（工作计划 / 参数设置 / 切换项目）
                 左侧导航（参数设置、DesignSPS、RecSPS、DailySPS）
                 右侧内容区
   - 参数设置页：填写 / 载入 / 选择保存位置 / 保存并校验
@@ -11,9 +11,10 @@ main.py —— PySide6（Qt）主窗口
 用法：python main.py    需要 PySide6（pip install PySide6）
 """
 
+import signal
 import sys
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication, QMessageBox, QStackedWidget, QWidget, QVBoxLayout,
 )
@@ -152,17 +153,19 @@ class MainWindow(QWidget):
         return PlaceholderPage(key, "")
 
     def _page_for(self, key):
+        # 离开页面时后台还在跑（产生 SPS / 生成预设计）就先让线程停下
+        for page in (self.recsps_page, self.design_page):
+            if page is not None:
+                page.shutdown()
+        self.recsps_page = self.design_page = None
         if key == "DesignSPS":
-            # 留个引用：生成预设计跑到一半时关掉窗口，得让后台线程停下来
             self.design_page = DesignSpsPage(self.project)
             return self.design_page
         if key == "RecSPS":
-            page = RecSpsPage(self.project)
-            self.recsps_page = page
-            return page
+            self.recsps_page = RecSpsPage(self.project)
+            return self.recsps_page
         if key == "RecDB":
             return RecLibPage(self.project)
-        self.recsps_page = None
         return self._placeholder(key)
 
     def closeEvent(self, event):
@@ -181,6 +184,11 @@ def main():
     app.setStyleSheet(GLOBAL_QSS)
     w = MainWindow()
     w.show()
+    # 控制台按 Ctrl+C：正常关窗口退出，别在 Qt 回调里抛 KeyboardInterrupt
+    signal.signal(signal.SIGINT, lambda *_: w.close())
+    timer = QTimer()
+    timer.timeout.connect(lambda: None)     # 定期回一次 Python，信号处理函数才有机会跑
+    timer.start(200)
     sys.exit(app.exec())
 
 

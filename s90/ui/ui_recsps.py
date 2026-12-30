@@ -14,6 +14,7 @@ ui_recsps.py —— RecSPS 页面：选 SPS/RPS → 线束范围 → 检查 SPS 
 
 import os
 import re
+import threading
 from datetime import datetime
 
 from PySide6.QtCore import Qt, QEvent, QThread, Signal
@@ -28,7 +29,8 @@ from s90.core.preplan import run_preplan
 from s90.core.sps_check import CHECK_ITEMS, check_sps
 from s90.ui.ui_desigsps import DEFAULT_GEOMETRY, GEOMETRIES
 from s90.ui.ui_style import (CARD_BORDER, FONT_MONO, R_CTRL, SURFACE, TEXT,
-                             TEXT_BAD, TEXT_MUTED, TEXT_OK, card, muted_label)
+                             TEXT_BAD, TEXT_MUTED, TEXT_OK, card, card_title,
+                             muted_label)
 
 STEPS = ["检查 SPS", "产生 SPS", "修改 XPS"]
 
@@ -69,6 +71,7 @@ class _RunThread(QThread):
         self.params = params
         self.vib_blocks = vib_blocks
         self.geometry = geometry
+        self.cancelled = threading.Event()
 
     def run(self):
         try:
@@ -78,6 +81,7 @@ class _RunThread(QThread):
                 vib_blocks=self.vib_blocks,
                 geometry=self.geometry,
                 emit=self.log.emit,
+                cancel=self.cancelled.is_set,
             )
             self.done.emit(result)
         except Exception as e:  # noqa: BLE001 —— 任何错误都要回报到界面
@@ -105,22 +109,26 @@ class RecSpsPage(QWidget):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        # 两列表单只需要纵向滚动；竖滚动条出现时别把右列挤出去
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         body = QWidget()
         bl = QVBoxLayout(body)
-        bl.setContentsMargins(28, 18, 28, 24)
+        bl.setContentsMargins(24, 16, 24, 24)
         bl.setSpacing(14)
 
         title = QLabel("RecSPS 生产 SPS")
         title.setFont(QFont(title.font().family(), 18, QFont.Bold))
         bl.addWidget(title)
-        bl.addWidget(muted_label("选择 SPS / RPS 与线束范围，依次完成：检查 SPS → 产生 SPS → 修改 XPS。"))
+        desc = muted_label("选择 SPS / RPS 与线束范围，依次完成：检查 SPS → 产生 SPS → 修改 XPS。")
+        desc.setWordWrap(True)
+        bl.addWidget(desc)
 
         # ---- 输入卡片
         box = card()
         cl = QVBoxLayout(box)
-        cl.setContentsMargins(18, 14, 18, 14)
+        cl.setContentsMargins(16, 16, 16, 16)
         cl.setSpacing(10)
-        cl.addWidget(QLabel("输入文件与线束范围"))
+        cl.addWidget(card_title("输入文件与线束范围"))
 
         row = QHBoxLayout()
         lbl = QLabel("实测炮点 SPS 文件")
@@ -224,9 +232,9 @@ class RecSpsPage(QWidget):
         # ---- 检查结果小卡片（点「检查 SPS」后自动填入各项计数）
         chk_box = card()
         cl2 = QVBoxLayout(chk_box)
-        cl2.setContentsMargins(18, 14, 18, 14)
+        cl2.setContentsMargins(16, 16, 16, 16)
         cl2.setSpacing(10)
-        cl2.addWidget(QLabel("检查结果"))
+        cl2.addWidget(card_title("检查结果"))
         self.lbl_chk_total = muted_label("尚未检查。")
         cl2.addWidget(self.lbl_chk_total)
         grid = QGridLayout()
@@ -238,7 +246,7 @@ class RecSpsPage(QWidget):
             cell.setProperty("chk_key", key)      # eventFilter 靠这个认出是哪一项
             cell.installEventFilter(self)
             cv = QVBoxLayout(cell)
-            cv.setContentsMargins(10, 8, 10, 8)
+            cv.setContentsMargins(12, 12, 12, 12)
             cv.setSpacing(2)
             t = QLabel(label)
             t.setStyleSheet("background: transparent; color: %s;" % TEXT_MUTED)
@@ -254,9 +262,9 @@ class RecSpsPage(QWidget):
         # ---- 运行结果：检查 / 产生 SPS 的状态都显示在这里
         stat_box = card()
         sl = QVBoxLayout(stat_box)
-        sl.setContentsMargins(18, 14, 18, 14)
+        sl.setContentsMargins(16, 16, 16, 16)
         sl.setSpacing(8)
-        sl.addWidget(QLabel("运行结果"))
+        sl.addWidget(card_title("运行结果"))
         self.grid = QLabel("尚未运行「产生 SPS」。")
         self.grid.setWordWrap(True)
         self.grid.setStyleSheet(f"background: transparent; color: {TEXT_MUTED};")
@@ -266,9 +274,9 @@ class RecSpsPage(QWidget):
         # ---- 日志
         log_box = card()
         ll = QVBoxLayout(log_box)
-        ll.setContentsMargins(18, 14, 18, 14)
+        ll.setContentsMargins(16, 16, 16, 16)
         ll.setSpacing(8)
-        ll.addWidget(QLabel("日志"))
+        ll.addWidget(card_title("日志"))
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setMinimumHeight(160)
@@ -389,7 +397,7 @@ class RecSpsPage(QWidget):
                 pass
         self.lbl_chk_total.setText(
             "尚未检查。" if result is None else
-            "共 %d 条炮点：原始 %d、偏移≤MaxOffset/2 %d、偏移>100m %d、infill %d、偏移>2 salvo %d"
+            "共 %d 条炮点：原始 %d、偏移≤MaxOffset/2 %d、偏移>MaxOffset/2 %d、infill %d、偏移>2 salvo %d"
             % (result["total"], result["original"], result["offset_half"],
                result["offset_far"], result["infill"], result["over2"]))
         self.lbl_chk_total.setStyleSheet("color: %s; background: transparent;"
@@ -462,7 +470,7 @@ class RecSpsPage(QWidget):
             return
         self._show_chk_cards(r)
         self._show_check("检查完成：共 %d 条炮点 —— 原始 %d、偏移≤MaxOffset/2 %d、"
-                         "偏移>100m %d、infill %d、偏移>2 salvo %d。\n报告目录：%s"
+                         "偏移>MaxOffset/2 %d、infill %d、偏移>2 salvo %d。\n报告目录：%s"
                          % (r["total"], r["original"], r["offset_half"],
                             r["offset_far"], r["infill"], r["over2"], r["output_dir"]), True)
         self._checked_key = self._input_key()
@@ -501,8 +509,11 @@ class RecSpsPage(QWidget):
 
     def _on_run_done(self, result):
         out = self._out_dir = result.get("output_dir", "")
+        stopped = result.get("stopped_at")
+        head = ("「产生 SPS」已在 SW%d 停下。" % stopped if stopped else
+                "「产生 SPS」完成，下一步：点击「修改 XPS」。")
         self.grid.setText(
-            "「产生 SPS」完成，下一步：点击「修改 XPS」。\n"
+            head + "\n"
             "输出目录：%s\n"
             "理论点数（total_pre）：%d\n"
             "正点（total_VPs）：%d    偏移：%d（≤1 salvo %d ／ ≤2 salvo %d）\n"
@@ -512,7 +523,8 @@ class RecSpsPage(QWidget):
                result.get("total_two_salvo", 0), result.get("total_Infill", 0),
                result.get("total_Skip", 0)))
         self.grid.setStyleSheet(f"color: {TEXT_OK}; background: transparent;")
-        self.log.appendPlainText("完成：%s" % out)
+        self.log.appendPlainText(("已在 SW%d 停下：%s" % (stopped, out)) if stopped
+                                 else "完成：%s" % out)
         self._update_state()
 
     def _on_run_failed(self, msg):
@@ -554,8 +566,8 @@ class RecSpsPage(QWidget):
 
     # ------------------------------------------------------------------ 生命周期
     def shutdown(self):
-        """页面被销毁前调用：等待后台线程结束。"""
+        """页面被销毁前调用：让后台线程在下一个 swath 边界停下并等它结束。"""
         t = self._thread
         if t is not None:
-            t.requestInterruption()
-            t.wait(3000)
+            t.cancelled.set()
+            t.wait()

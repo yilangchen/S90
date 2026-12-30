@@ -84,7 +84,6 @@ def check_sps(sps_file, params):
     origin_x = vb_val(params["SWPEasting"])
     origin_y = vb_val(params["SWPNorthing"])
     sl_int = int(vb_val(params["SLInterval"]))
-    min_sp, max_sp = int(vb_val(params["MinSP"])), int(vb_val(params["MaxSP"]))
     offset_max = vb_val(params["MaxOffset"])
     if sl_int < 1:
         raise ValueError("SLInterval 必须大于 0")
@@ -92,9 +91,6 @@ def check_sps(sps_file, params):
     # 工区范围：炮线 SWSL（起算炮线）～MaxSL，炮点 MinSP～MaxSP
     min_line, max_line = origin_line, vb_val(params["MaxSL"])
     min_sp, max_sp = int(vb_val(params["MinSP"])), int(vb_val(params["MaxSP"]))
-
-    # 原版 Originalvp()：MinSP..MaxSP 步长 SLInterval 的炮点号集合
-    designed = set(range(min_sp, max_sp + 1, sl_int))
 
     out_dir = os.path.join(os.path.dirname(sps_file), OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
@@ -176,8 +172,7 @@ def check_sps(sps_file, params):
     # ---- 6. 炮点号不在 MinSP + n*SLInterval 上 ----
     section(SEC_NOT_DESIGNED)
     for rec in records:
-        #if (rec[2] - min_sp) % sl_int != 0:
-        if (rec[2] - min_sp) % 2 != 0:
+        if (rec[3] - min_sp) % sl_int != 0:
             rep.append(_row(rec))
 
     # ---- 7. infill 点 ----
@@ -196,7 +191,7 @@ def check_sps(sps_file, params):
             ovp += 1
         if 0 < abs(inline) <= offset_max / 2 and cross == 0:
             off1 += 1
-        if abs(inline) > 100 and abs(inline) <= offset_max and cross == 0:
+        if abs(inline) > offset_max / 2 and abs(inline) <= offset_max and cross == 0:
             off2 += 1
         if abs(inline) > offset_max or cross != 0:
             infill += 1

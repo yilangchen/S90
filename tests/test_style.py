@@ -4,7 +4,10 @@ test_style.py —— 界面令牌自检：QSS 没有漏掉的占位符，两套�
 
 import unittest
 
-from s90.ui.ui_style import DARK, GLOBAL_QSS, LIGHT, R_CTRL, R_CARD
+from PySide6.QtCore import QPointF, QRectF
+
+from s90.ui.ui_style import (DARK, GLOBAL_QSS, LIGHT, PAD_CARD, R_CARD, R_CTRL,
+                             squircle_path)
 
 
 def _lum(hex):
@@ -41,9 +44,18 @@ class StyleTest(unittest.TestCase):
         for theme in (LIGHT, DARK):
             self.assertGreaterEqual(_ratio(theme["TEXT_DISABLED"], theme["BG"]), 4.0)
 
-    def test_radii_are_nested(self):
-        # 里面的控件比卡片圆角小，视觉上才不会打架
-        self.assertLess(int(R_CTRL[:-2]), int(R_CARD[:-2]))
+    def test_radii_are_concentric(self):
+        # 同心圆角：外圆角 = 内圆角 + 卡片内边距（8 + 16 = 24）
+        self.assertEqual(int(R_CARD[:-2]), int(R_CTRL[:-2]) + int(PAD_CARD[:-2]))
+
+    def test_squircle_corners(self):
+        # 连续曲率圆角：角被切掉，中心与切点以内仍是实心
+        p = squircle_path(QRectF(0, 0, 100, 100), 24)
+        self.assertTrue(p.contains(QPointF(50, 50)))
+        self.assertTrue(p.contains(QPointF(24, 24)))
+        self.assertFalse(p.contains(QPointF(0, 0)))
+        self.assertAlmostEqual(p.boundingRect().width(), 100.0, places=3)
+        self.assertAlmostEqual(p.boundingRect().height(), 100.0, places=3)
 
 
 if __name__ == "__main__":

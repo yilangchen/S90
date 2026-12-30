@@ -20,7 +20,7 @@ from s90.core.sps_utils import (H00_LINE, SpsWriter, read_lines, load_parameters
 
 def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
                 progress_callback=None, vib_blocks=1, emit=None,
-                geometry=GEOMETRY_WAS15):
+                geometry=GEOMETRY_WAS15, cancel=None):
     """执行主算法。
 
     first_swath/last_swath : int，处理的 swath 范围
@@ -32,8 +32,9 @@ def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
     geometry              : 观测系统。WAS-1.5 双边滚 L/M/H 三排（默认），
                             WAS-1.0 单边滚 L/H 两排。下面「炮点排定义」两套各写各的
     emit                  : 可选，日志回调 emit(line)，GUI 用来显示运行日志
+    cancel                : 可选，逐 swath 调一次，返回 True 就停下来
 
-    返回 dict：统计结果。
+    返回 dict：统计结果（stopped_at = 被取消时停下的 swath，没取消为 None）。
     """
     if params is None:
         params, _ = load_parameters()
@@ -219,7 +220,12 @@ def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
     total_two_salvo = 0
 
     # ---- 逐 swath 处理 -------------------------------------------------------------
+    stopped_at = None
     for swath in range(first_swath, last_swath + 1):
+        if cancel is not None and cancel():
+            stopped_at = swath
+            emit("已在 SW%d 停下（SW%d 之前的 swath 已写完）" % (swath, swath - 1))
+            break
         designspsfile = os.path.join(address3, "%d.sps" % swath)
         dspsline = []
         for eachline in read_lines(designspsfile):
@@ -636,27 +642,30 @@ def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
         w.close()
 
     # ---- 统计文件 ---------------------------------------------------------------
+    def pct(n):
+        return fmt4(n / total_pre * 100) if total_pre else "0.00"
+
     f_stat = SpsWriter(statfile)
     f_stat.line(",GDAD Offset Compliance Level,Number Of VPs,Percentage")
     f_stat.line("Theoretical Points,The ideal geometry source location as defined in the "
                 "theoretical pre-plan as per the parameter letter,%d,%s%%"
-                % (total_VPs, fmt4(total_VPs / total_pre * 100)))
+                % (total_VPs, pct(total_VPs)))
     f_stat.line("Option1,Source point offset within a half of Surface bin size or within a "
                 "CMP bin size\x0b(Half of surface bin size:12.5m x 12.5m),0,0.00%")
     f_stat.line("Option2,Source point offset within Surface bin dimension\x0b"
                 "(Surface bin size: 25m X 25m),0,0.00%")
     f_stat.line("Option3,Source point offset in receiver line direction\x0b"
                 "(Offset along inline direction <= 1 salvo),%d,%s%%"
-                % (total_one_salvo, fmt4(total_one_salvo / total_pre * 100)))
+                % (total_one_salvo, pct(total_one_salvo)))
     f_stat.line("Option4,Source point offset in receiver line direction\x0b"
                 "(Offset along inline direction <= 2 salvo),%d,%s%%"
-                % (total_two_salvo, fmt4(total_two_salvo / total_pre * 100)))
+                % (total_two_salvo, pct(total_two_salvo)))
     f_stat.line("Option5,In fill Source Points,%d,%s%%"
-                % (total_Infill, fmt4(total_Infill / total_pre * 100)))
+                % (total_Infill, pct(total_Infill)))
     f_stat.line("Option6,Relocation of source locations to an adjacent swath in x-line direction,0,0.00%")
     f_stat.line("Option7,Relocating source point using combination of in-Iine and x-line offset,0,0.00%")
     f_stat.line("Option8,Skip Source,%d,%s%%"
-                % (total_Skip, fmt4(total_Skip / total_pre * 100)))
+                % (total_Skip, pct(total_Skip)))
     f_stat.line("")
     f_stat.line("")
     f_stat.line("Total Original VPs Without Offset,No. of Offsets,No. of Offsets Xline,"
@@ -672,6 +681,7 @@ def run_preplan(first_swath, last_swath, sps_file, rps_file, params=None,
         'total_pre': total_pre,
         'total_one_salvo': total_one_salvo,
         'total_two_salvo': total_two_salvo,
+        'stopped_at': stopped_at,
         'output_dir': address1,
         'statfile': statfile,
     }

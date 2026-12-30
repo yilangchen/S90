@@ -27,7 +27,8 @@ from PySide6.QtWidgets import (
 
 from s90.core.designsps import derive, run_design
 from s90.ui.ui_style import (CARD_BORDER, FONT_MONO, R_CTRL, SURFACE, TEXT,
-                             TEXT_MUTED, TEXT_OK, TEXT_WARN, card, muted_label)
+                             TEXT_MUTED, TEXT_OK, TEXT_WARN, card, card_title,
+                             muted_label)
 
 # 原 ComboBox1 的两个选项。WAS-1 单边滚（L/H 两排），WAS-1.5 双边滚（L/M/H 三排）。
 GEOMETRIES = ["WAS-1", "WAS-1.5"]
@@ -139,24 +140,28 @@ class DesignSpsPage(QWidget):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        # 两列表单只需要纵向滚动；竖滚动条出现时别把右列挤出去
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         body = QWidget()
         bl = QVBoxLayout(body)
-        bl.setContentsMargins(28, 18, 28, 24)
+        bl.setContentsMargins(24, 16, 24, 24)
         bl.setSpacing(14)
 
         title = QLabel("DesignSPS 设计炮点")
         title.setFont(QFont(title.font().family(), 18, QFont.Bold))
         bl.addWidget(title)
-        bl.addWidget(muted_label(
+        desc = muted_label(
             "按观测系统几何算出理论炮点 / 接收点，生成 RecSPS 页要吃的预设计文件。"
-            "填完点「生成预设计」。同名文件会被直接覆盖，跑之前先亮出规模让你确认。"))
+            "填完点「生成预设计」。同名文件会被直接覆盖，跑之前先亮出规模让你确认。")
+        desc.setWordWrap(True)      # 不换行会把滚动区撑宽，右列被挤出窗口
+        bl.addWidget(desc)
 
         for gtitle, items in GROUPS:
             box = card()
             gl = QVBoxLayout(box)
-            gl.setContentsMargins(18, 14, 18, 14)
+            gl.setContentsMargins(16, 16, 16, 16)
             gl.setSpacing(10)
-            gl.addWidget(QLabel(gtitle))
+            gl.addWidget(card_title(gtitle))
 
             # 保存目录单独一行（后面要跟「选择目录…」按钮），不进下面的两列 grid——
             # 跨列的格子会把 grid 的列宽撑坏。其余两列排，标签在输入框上面：
@@ -222,9 +227,9 @@ class DesignSpsPage(QWidget):
         # ---- 运行结果
         stat = card()
         sl = QVBoxLayout(stat)
-        sl.setContentsMargins(18, 14, 18, 14)
+        sl.setContentsMargins(16, 16, 16, 16)
         sl.setSpacing(8)
-        sl.addWidget(QLabel("运行结果"))
+        sl.addWidget(card_title("运行结果"))
         self.result = QLabel("还没运行。")
         self.result.setWordWrap(True)
         self.result.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -235,9 +240,9 @@ class DesignSpsPage(QWidget):
         # ---- 日志
         log_box = card()
         ll = QVBoxLayout(log_box)
-        ll.setContentsMargins(18, 14, 18, 14)
+        ll.setContentsMargins(16, 16, 16, 16)
         ll.setSpacing(8)
-        ll.addWidget(QLabel("日志"))
+        ll.addWidget(card_title("日志"))
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setMinimumHeight(160)
@@ -255,7 +260,7 @@ class DesignSpsPage(QWidget):
 
         footer = QWidget()
         fl = QHBoxLayout(footer)
-        fl.setContentsMargins(28, 10, 28, 10)
+        fl.setContentsMargins(24, 12, 24, 12)
         self.btn_run = QPushButton("生成预设计")
         self.btn_run.setObjectName("primary")
         self.btn_run.clicked.connect(self._on_run)

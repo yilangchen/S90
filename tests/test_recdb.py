@@ -53,6 +53,7 @@ class RecdbTest(unittest.TestCase):
         self.assertEqual([r[0] for r in recdb.imports(self.project)], [i2])
         self.assertEqual(recdb.points(self.project, [i2]),
                          [(i2, 0.0, 12.5), (i2, 0.0, 37.5)])       # 只取第 2 次的点
+        self.assertEqual(recdb.points(self.project, []), [])       # 空列表不拼 IN ()
 
     def test_bad_input(self):
         with self.assertRaises(OSError):

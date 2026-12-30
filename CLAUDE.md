@@ -29,11 +29,17 @@ s90/
   config/                参数定义
     param_schema.py      参数分组、中文标签、默认值、必需项 REQUIRED_KEYS、validate_params()
   ui/                    界面层（PySide6）
-    ui_style.py          界面语义令牌 + GLOBAL_QSS：macOS / Apple HIG 风。浅色 / 深色两套
+    ui_style.py          界面语义令牌 + GLOBAL_QSS：Apple 风（平 + 大圆角）。浅色 / 深色两套
                       令牌，导入时读 Windows 注册表（AppsUseLightTheme）挑一套，非 Windows
                       退回深色——所以主题在启动时定死，中途换系统主题要重启才生效。
-                      圆角固定两档 R_CTRL（控件）/ R_CARD（卡片）；Qt 的 QSS 不支持
-                      box-shadow，卡片的柔和阴影走 card() 里的 QGraphicsDropShadowEffect。
+                      画布 BG（浅 #f5f5f7）托白卡片 SURFACE，单一强调色 ACCENT；描边
+                      STROKE 是 1px 半透明（#AARRGGBB），侧栏 / 顶栏用半透明 GLASS；
+                      圆角同心 R_CARD = R_CTRL + PAD_CARD（8 + 16 = 24），卡片是
+                      squircle_path() 的超椭圆路径（QSS border-radius 只能画圆弧）；
+                      阴影走 card() 的 QGraphicsDropShadowEffect（Qt 只能一层，很轻）；
+                      主按钮 #primary 放大一档（PAD_PRIMARY）。间距按 8px 栅格。QWidget
+                      默认透明（底色由 QStackedWidget / QDialog 画），别在页面里写
+                      QWidget { background } 的局部样式，会盖掉子按钮。
                       颜色只在这里定义，界面文件不要写死 hex；自检 tests/test_style.py
     ui_home.py           WelcomePage / WorkspacePage / PlaceholderPage
     ui_params.py         ParameterPage：参数表单、载入/保存/校验
@@ -56,8 +62,9 @@ local_data/              本地实测数据 SPSB5.S / RPSB5.R 等（git 忽略�
 ## 界面流程（codex 桌面风格）
 
 - **欢迎页**：新建项目 / 最近项目列表（双击打开）。
-- **项目工作区**：顶部栏（项目名 + 参数文件名）、左侧导航（参数设置 / DesignSPS /
-  RecSPS / DailySPS / Rec SPS 库），右侧内容区；参数未配置时工作页禁用。
+- **项目工作区**：顶部栏只有项目名；左侧导航分两组——「工作计划」（DesignSPS /
+  RecSPS / DailySPS / Rec SPS 库）和底部「参数」（参数设置 / 切换项目 / 参数文件提示），
+  右侧内容区；参数未配置时工作页禁用。切换项目按钮在侧栏里（顶栏不再重复放）。
   `ui_home.py` 的 `NO_PARAM` 里的页不要求参数（Rec SPS 库只读项目文件夹里的 `recsps.db`），
   加新页时照这个写法。
 - **参数设置页**：填写 / 载入参数文件（逗号或冒号格式自动识别）/ 选保存位置 /
